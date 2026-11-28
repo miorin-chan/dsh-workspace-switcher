@@ -4,8 +4,10 @@
 
 Search and switch sessions or browse the workspace tree from a shared dialog.
 
-- **Mod+K** (also **Mod+Alt+K** on macOS/Windows Web) searches recent sessions across title, workspace,
-  path, ID, and message content (when enabled by the DSH deployment).
+- **Mod+K** (also **Mod+Alt+K** on macOS/Windows Web) searches recent sessions across title,
+  workspace, path, ID, and message content (when enabled by the DSH deployment).
+  With the Session Title History plugin, both shortcuts can also find former titles
+  while message search is still running.
 - **Mod+Shift+K** opens the workspace view (`Space` expands/collapses a focused workspace,
   `Enter` starts a new session there); clicking the New Session workspace chip and **All N** opens the chooser.
 - **Ctrl+Tab** jumps between recent sessions in the current window (default on macOS and Windows Desktop;

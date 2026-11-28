@@ -47,7 +47,7 @@ const plugin = registration.factory(name => (
 ))
 const {
   buildRows, filterRows, shortenPath, relativeTime, toMillis, SHORTLIST, placeWorkspacePopover,
-  buildNavigation, filterTree, flattenTree, initialExpansion, contentHits, searchSessions, stepNavigationIndex,
+  buildNavigation, filterTree, flattenTree, initialExpansion, remoteSearchQuery, searchSessions, startSearch, stepNavigationIndex,
   createGroupingPreferences, createViewPreferences, moveSession, sessionStatuses,
 } = plugin.__test
 
@@ -494,17 +494,14 @@ test('merges metadata and content hits without duplicate or non-openable rows', 
   ])
 })
 
-test('both switcher layouts consume optional old-title hits and restore native search on unload', async () => {
+test('the shared dialog resolves the optional history-only service without replacing native search', async () => {
   const { ctx, registrations } = fakeContext()
   const root = new Context()
   const query = 'Retired draft name'
   const signal = new AbortController().signal
-  const native = { ok: true, value: { items: [{ sessionId: 'loose', snippet: 'Body match' }], hasMore: false } }
-  const oldTitle = 'Former title: Retired draft name'
-  const archivedTitle = 'Former title: Retired draft name (alternate)'
-  const withHistory = { ok: true, value: { items: [
-    { sessionId: 'code', snippet: oldTitle }, { sessionId: 'archived', snippet: archivedTitle },
-  ], hasMore: true } }
+  const native = bodyReady([{ sessionId: 'loose', snippet: 'Body match' }])
+  const withHistory = historyReady([{ sessionId: 'code', snippet: 'Former title: Retired draft name' }], true)
+  const unavailable = { status: 'unavailable' }
   let nativeCalls = 0
   const historyFilters = []
   ctx.sessions = { async search(...args) {
@@ -518,10 +515,11 @@ test('both switcher layouts consume optional old-title hits and restore native s
   })
   try {
     await consumer
-    const { searchContent } = registrations.find(record => record.options.name === 'shell.overlay').options.inject()
-    assert.strictEqual(await searchContent(query, signal, 'hide-archived'), native)
+    const { searchBody, searchHistory } = registrations.find(record => record.options.name === 'shell.overlay').options.inject()
+    assert.deepEqual(await searchHistory(query, signal, 'hide-archived'), unavailable)
+    assert.strictEqual(await searchBody(query, signal), native)
     const provider = await root.plugin(seat => {
-      const capability = { async search(text, abort, archive) {
+      const capability = { async searchHistory(text, abort, archive) {
         assert.equal(this, capability)
         assert.equal(text, query)
         assert.equal(abort, signal)
@@ -531,65 +529,207 @@ test('both switcher layouts consume optional old-title hits and restore native s
       seat.provide('sessionTitleHistorySearch', capability)
     })
     for (const archiveFilter of ['show-archived', 'hide-archived', 'only-archived']) {
-      assert.strictEqual(await searchContent(query, signal, archiveFilter), withHistory)
+      assert.strictEqual(await searchHistory(query, signal, archiveFilter), withHistory)
     }
     assert.deepEqual(historyFilters, ['all', 'unarchived', 'archived'])
-    const { hits, hasMore } = contentHits(withHistory)
-    assert.equal(hasMore, true)
-    assert.equal(nativeCalls, 1)
-
-    const { sessions } = navigationFixture('flat')
-    assert.deepEqual(searchSessions(sessions, query, []), [])
-    assert.deepEqual(searchSessions(sessions, query, hits).map(({ id, title, snippet }) => [id, title, snippet]),
-      [['code', 'Fix checkout', oldTitle]])
-
-    const { roots } = navigationFixture('workspace-tree')
-    assert.deepEqual(filterTree(roots, query, false, 'Ungrouped'), [])
-    const matches = filterTree(roots, query, false, 'Ungrouped', hits)
-    const rows = flattenTree(matches, new Map(), new Set(), true, 'Ungrouped')
-    assert.deepEqual(rows.map(row => row.key), ['workspace:project', 'workspace:nested', 'session:code'])
-    assert.deepEqual([rows[2].session.title, rows[2].session.snippet], ['Fix checkout', oldTitle])
-    assert.deepEqual(filterTree(roots, query, true, 'Ungrouped', hits), [])
-    const archivedOnly = navigationFixture('workspace-tree', { orderBy: 'updated', archiveFilter: 'only-archived', orders: {} })
-    assert.deepEqual(filterTree(archivedOnly.roots, query, false, 'Ungrouped', hits)[0].children[0].sessions
-      .map(({ id, snippet }) => [id, snippet]), [['archived', archivedTitle]])
-
+    assert.strictEqual(await searchBody(query, signal), native)
     await provider.dispose()
-    assert.strictEqual(await searchContent(query, signal, 'only-archived'), native)
-    await root.plugin(seat => { seat.provide('sessionTitleHistorySearch', { search: false }) })
-    assert.strictEqual(await searchContent(query, signal, 'show-archived'), native)
-    assert.equal(nativeCalls, 3)
+    assert.deepEqual(await searchHistory(query, signal, 'only-archived'), unavailable)
+    await root.plugin(seat => { seat.provide('sessionTitleHistorySearch', { search() { assert.fail('old combined method used') } }) })
+    assert.deepEqual(await searchHistory(query, signal, 'show-archived'), unavailable)
+    assert.equal(nativeCalls, 2)
+    const cancelled = new AbortController()
+    cancelled.abort()
+    await assert.rejects(searchHistory(query, cancelled.signal, 'hide-archived'), { name: 'AbortError' })
   } finally {
     await root.fiber.dispose()
   }
 })
 
-test('a refused or rejected content search leaves the local matches and raises no notice', () => {
-  const answered = {
-    ok: true, value: { items: [{ sessionId: 'root-session', snippet: 'body-only match' }], hasMore: true },
-  }
-  assert.deepEqual(contentHits(answered), {
-    hits: [{ sessionId: 'root-session', snippet: 'body-only match' }], hasMore: true,
+function deferred() {
+  return Promise.withResolvers()
+}
+
+function bodyReady(items, hasMore = false) {
+  return { ok: true, value: { items, hasMore } }
+}
+
+function historyReady(items, hasMore = false) {
+  return { status: 'ready', items, hasMore }
+}
+
+async function flushSearch() {
+  await new Promise(resolve => setImmediate(resolve))
+}
+
+function controlledSearch(t, query = 'Retired draft name', archiveFilter = 'hide-archived') {
+  const body = deferred()
+  const history = deferred()
+  const updates = []
+  const calls = []
+  const stop = startSearch(query, archiveFilter, (...args) => {
+    calls.push(['body', ...args])
+    return body.promise
+  }, (...args) => {
+    calls.push(['history', ...args])
+    return history.promise
+  }, progress => updates.push(progress))
+  t.after(stop)
+  return { body, history, updates, calls, stop }
+}
+
+for (const first of ['body', 'history']) {
+  test(`renders ${first} matches while the other lane is pending, then merges both in either layout`, async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    const query = 'Retired draft name'
+    const { body, history, calls, updates } = controlledSearch(t, query)
+    const bodyHits = [{ sessionId: 'loose', snippet: 'Body only' }, { sessionId: 'code', snippet: 'Body excerpt' }]
+    const oldTitle = 'Former title: Retired draft name'
+    const archivedTitle = 'Former title: Retired draft name (alternate)'
+    const historyHits = [{ sessionId: 'code', snippet: oldTitle }, { sessionId: 'archived', snippet: archivedTitle }]
+    const finishBody = () => body.resolve(bodyReady(bodyHits))
+    const finishHistory = () => history.resolve(historyReady(historyHits, true))
+    const finish = { body: finishBody, history: finishHistory }
+    const { sessions, roots } = navigationFixture('workspace-tree')
+
+    t.mock.timers.tick(249)
+    assert.deepEqual(calls, [])
+    t.mock.timers.tick(1)
+    assert.deepEqual(calls.map(([lane, text, signal, filter]) => [lane, text, signal.aborted, filter]), [
+      ['body', query, false, undefined], ['history', query, false, 'hide-archived'],
+    ])
+    finish[first]()
+    await flushSearch()
+    assert.deepEqual(updates, [{
+      hits: first === 'body' ? bodyHits : historyHits, hasMore: first === 'history', pending: true, timedOut: false,
+    }])
+    assert.deepEqual(searchSessions(sessions, query, updates[0].hits).map(row => row.id),
+      first === 'body' ? ['loose', 'code'] : ['code'])
+    const firstTree = flattenTree(filterTree(roots, query, false, 'Ungrouped', updates[0].hits), new Map(), new Set(), true, 'Ungrouped')
+    assert.ok(firstTree.some(row => row.key === 'session:code'))
+    assert.equal(firstTree.some(row => row.key === 'session:loose'), first === 'body')
+
+    finish[first === 'body' ? 'history' : 'body']()
+    await flushSearch()
+    const merged = updates[1]
+    const snippets = { code: `${oldTitle} · Body excerpt`, loose: 'Body only' }
+    assert.deepEqual({ ...merged, hits: undefined }, { hits: undefined, hasMore: true, pending: false, timedOut: false })
+    const results = searchSessions(sessions, query, merged.hits)
+    assert.deepEqual(results.map(row => row.id), first === 'body' ? ['loose', 'code'] : ['code', 'loose'])
+    assert.deepEqual(results.find(row => row.id === 'code'), {
+      ...sessions.find(row => row.id === 'code'), title: 'Fix checkout', snippet: snippets.code,
+    })
+    assert.equal(results.find(row => row.id === 'loose').snippet, snippets.loose)
+    const rows = flattenTree(filterTree(roots, query, false, 'Ungrouped', merged.hits), new Map(), new Set(), true, 'Ungrouped')
+    assert.deepEqual(rows.map(row => row.key), [
+      'workspace:project', 'workspace:nested', 'session:code', 'ungrouped', 'session:loose',
+    ])
+    assert.equal(rows[2].session.snippet, snippets.code)
+    assert.deepEqual(filterTree(roots, query, true, 'Ungrouped', merged.hits), [])
+    const archivedOnly = navigationFixture('workspace-tree', { orderBy: 'updated', archiveFilter: 'only-archived', orders: {} })
+    assert.deepEqual(filterTree(archivedOnly.roots, query, false, 'Ungrouped', merged.hits)[0].children[0].sessions
+      .map(({ id, snippet }) => [id, snippet]), [['archived', archivedTitle]])
   })
-  // DSH ships content search switched off, so the Host refuses every query.
-  const refused = {
-    ok: false,
-    error: {
-      message: 'session search failed: SessionQueryError: session search is disabled: '
-        + 'this deployment configures the session-query index with openAt "never"',
-    },
-  }
-  assert.deepEqual(contentHits(refused), { hits: [], hasMore: false })
-  // A search that rejected reaches the dialog as no answer.
-  assert.deepEqual(contentHits(undefined), { hits: [], hasMore: false })
-  // The dialog then lists only what the query matches in its own rows.
+}
+
+test('chooser-only and invalid input do not produce a remote query', () => {
+  assert.equal(remoteSearchQuery('  valid search  ', false), 'valid search')
+  assert.equal(remoteSearchQuery('foo\0bar', false), 'foobar')
+  assert.equal(remoteSearchQuery('valid search', true), '')
+  assert.equal(remoteSearchQuery(' \0 ', false), '')
+  assert.equal(remoteSearchQuery('a'.repeat(501), false), '')
+  assert.equal(remoteSearchQuery('a'.repeat(500), false).length, 500)
+})
+
+for (const historyFirst of ['pending', 'empty', 'ready', 'unavailable']) {
+  test(`reports the body deadline with ${historyFirst} history and never publishes the late body`, async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    const { body, history, calls, updates } = controlledSearch(t)
+    const hits = [{ sessionId: 'code', snippet: 'Former title: Retired draft name' }]
+    t.mock.timers.tick(250)
+    if (historyFirst === 'ready') history.resolve(historyReady(hits, true))
+    if (historyFirst === 'empty') history.resolve(historyReady([]))
+    if (historyFirst === 'unavailable') history.resolve({ status: 'unavailable' })
+    await flushSearch()
+    t.mock.timers.tick(4999)
+    assert.ok(updates.every(progress => !progress.timedOut))
+    t.mock.timers.tick(1)
+    assert.equal(calls[0][2].reason.name, 'TimeoutError')
+    assert.equal(calls[1][2].aborted, false)
+    const showingHits = historyFirst === 'ready'
+    assert.deepEqual(updates.at(-1), {
+      hits: showingHits ? hits : [], hasMore: showingHits, pending: historyFirst === 'pending', timedOut: true,
+    })
+    if (historyFirst === 'pending') {
+      history.resolve(historyReady(hits, true))
+      await flushSearch()
+      assert.deepEqual(updates.at(-1), { hits, hasMore: true, pending: false, timedOut: true })
+    }
+    const count = updates.length
+    body.resolve(bodyReady([{ sessionId: 'loose', snippet: 'late body' }]))
+    await flushSearch()
+    assert.equal(updates.length, count)
+  })
+}
+
+test('an explicit history timeout does not remove native results or prolong their deadline', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { body, history, calls, updates } = controlledSearch(t)
+  const hits = [{ sessionId: 'loose', snippet: 'Body only' }]
+  t.mock.timers.tick(250)
+  body.resolve(bodyReady(hits))
+  await flushSearch()
+  assert.deepEqual(updates, [{ hits, hasMore: false, pending: true, timedOut: false }])
+  history.resolve({ status: 'timeout' })
+  await flushSearch()
+  t.mock.timers.tick(5000)
+  assert.equal(calls[0][2].aborted, false)
+  assert.equal(updates.length, 2)
+  assert.deepEqual(updates[1], { hits, hasMore: false, pending: false, timedOut: true })
+})
+
+test('superseding a query or closing the popup cancels both lanes and stops late responses', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const beforeDebounce = controlledSearch(t, 'not yet started')
+  beforeDebounce.stop()
+  const old = controlledSearch(t, 'same text', 'hide-archived')
+  t.mock.timers.tick(250)
+  assert.deepEqual(beforeDebounce.calls, [])
+  old.stop()
+  assert.equal(old.calls.length, 2)
+  assert.ok(old.calls.every(([, , signal]) => signal.aborted))
+  const next = controlledSearch(t, 'same text', 'only-archived')
+  t.mock.timers.tick(250)
+  old.history.reject(new DOMException('Aborted', 'AbortError'))
+  old.body.resolve(bodyReady([{ sessionId: 'code', snippet: 'old body' }]))
+  next.body.resolve(bodyReady([{ sessionId: 'archived', snippet: 'new body' }]))
+  await flushSearch()
+  t.mock.timers.tick(5000)
+  assert.deepEqual(old.updates, [])
+  assert.equal(next.updates.length, 1)
+  assert.deepEqual(next.updates[0], {
+    hits: [{ sessionId: 'archived', snippet: 'new body' }], hasMore: false, pending: true, timedOut: false,
+  })
+  next.stop()
+  next.history.resolve(historyReady([{ sessionId: 'archived', snippet: 'late title' }]))
+  await flushSearch()
+  assert.equal(next.updates.length, 1)
+})
+
+test('a disabled native search and missing history leave local metadata matches without a notice', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const query = 'fix project'
+  const { body, history, updates } = controlledSearch(t, query)
+  t.mock.timers.tick(250)
+  body.resolve({
+    ok: false, error: { message: 'session search is disabled: index openAt "never"' },
+  })
+  history.resolve({ status: 'unavailable' })
+  await flushSearch()
+  assert.deepEqual(updates.at(-1), { hits: [], hasMore: false, pending: false, timedOut: false })
   const { sessions } = navigationFixture()
-  assert.deepEqual(searchSessions(sessions, 'fix project', contentHits(refused).hits)
-    .map(({ id, snippet }) => [id, snippet]), [['code', undefined]])
-  assert.deepEqual(searchSessions(sessions, 'fix project', contentHits(answered).hits)
-    .map(({ id, snippet }) => [id, snippet]), [
-    ['code', undefined], ['root-session', 'body-only match'],
-  ])
+  assert.deepEqual(searchSessions(sessions, query, updates.at(-1).hits).map(({ id, snippet }) => [id, snippet]),
+    [['code', undefined]])
 })
 
 

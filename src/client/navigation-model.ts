@@ -1,5 +1,5 @@
 import { WORKSPACES, WORKSPACE_TREE, type GroupBy } from './grouping'
-import type { SessionListState, SessionSearchResultItem } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { WorkspaceId, WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import { orderByRecency, reconcileManualOrder } from './session-order'
 import { FLAT_ORDER, UNGROUPED_ORDER, type ArchiveFilter, type OrderBy, type SessionOrders } from './view-preferences'
@@ -27,32 +27,9 @@ export interface WorkspaceBranch {
   readonly children: WorkspaceBranch[]
 }
 
-export type SearchHit = SessionSearchResultItem
-
-/** The dialog's remote search lane, with the native message-search response shape. */
-export type ContentSearch = (query: string, signal: AbortSignal, archiveFilter: ArchiveFilter) => Promise<{
-  readonly ok: true
-  readonly value: { readonly items: readonly SearchHit[]; readonly hasMore: boolean }
-} | { readonly ok: false; readonly error: { readonly message: string } }>
-
-/** The content hits one query shows, and whether the Host bounded its page. */
-export interface ContentHits {
-  readonly hits: readonly SearchHit[]
-  readonly hasMore: boolean
-}
-
-const NO_CONTENT_HITS: ContentHits = { hits: [], hasMore: false }
-
-/**
- * The content hits a settled search contributes to its query. DSH ships
- * content search switched off (`openAt: never`), and its sidebar drops a
- * refused or rejected search without a notice and keeps the local title,
- * path, and ID matches. The dialog follows the same rule.
- * @param response - the settled search result, or `undefined` when it rejected.
- * @returns the hits to merge, empty when the search did not answer.
- */
-export function contentHits(response: Awaited<ReturnType<ContentSearch>> | undefined): ContentHits {
-  return response?.ok ? { hits: response.value.items, hasMore: response.value.hasMore } : NO_CONTENT_HITS
+export interface SearchHit {
+  readonly sessionId: SessionId
+  readonly snippet: string
 }
 
 /**

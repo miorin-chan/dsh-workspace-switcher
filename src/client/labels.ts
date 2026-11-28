@@ -81,6 +81,7 @@ export type LabelKey =
   | 'noMatches'
   | 'listUnavailable'
   | 'searching'
+  | 'searchTimedOut'
   | 'refineSearch'
   | 'openFailed'
   | 'expandBranch'
@@ -160,6 +161,7 @@ const en: LabelDict = {
   noMatches: "No matches",
   listUnavailable: "The list may be unavailable or out of date.",
   searching: "Searching…",
+  searchTimedOut: "Search timed out. Results may be incomplete.",
   refineSearch: "Refine your search for more results",
   openFailed: "Could not open session",
   expandBranch: "Expand",
@@ -234,6 +236,7 @@ const zh: LabelDict = {
   noMatches: "没有匹配结果",
   listUnavailable: "列表可能暂时不可用或尚未更新。",
   searching: "正在搜索…",
+  searchTimedOut: "搜索超时，结果可能不完整。",
   refineSearch: "缩小搜索范围以查找更多结果",
   openFailed: "无法打开会话",
   expandBranch: "展开",
@@ -308,6 +311,7 @@ const ja: LabelDict = {
   noMatches: "一致する項目がありません",
   listUnavailable: "一覧を利用できないか、最新ではない可能性があります。",
   searching: "検索中…",
+  searchTimedOut: "検索がタイムアウトしました。結果が一部表示されていない可能性があります。",
   refineSearch: "検索条件を絞り込んでください",
   openFailed: "セッションを開けませんでした",
   expandBranch: "展開",
@@ -382,6 +386,7 @@ const de: LabelDict = {
   noMatches: "Keine Treffer",
   listUnavailable: "Die Liste ist möglicherweise nicht verfügbar oder veraltet.",
   searching: "Suche läuft…",
+  searchTimedOut: "Die Suche hat zu lange gedauert. Die Ergebnisse sind möglicherweise unvollständig.",
   refineSearch: "Suche für weitere Ergebnisse eingrenzen",
   openFailed: "Sitzung konnte nicht geöffnet werden",
   expandBranch: "Ausklappen",
@@ -456,6 +461,7 @@ const es: LabelDict = {
   noMatches: "No hay coincidencias",
   listUnavailable: "Es posible que la lista no esté disponible o esté desactualizada.",
   searching: "Buscando…",
+  searchTimedOut: "La búsqueda agotó el tiempo de espera. Puede que falten resultados.",
   refineSearch: "Afina la búsqueda para ver más resultados",
   openFailed: "No se pudo abrir la sesión",
   expandBranch: "Expandir",
@@ -530,6 +536,7 @@ const fr: LabelDict = {
   noMatches: "Aucun résultat",
   listUnavailable: "La liste est peut-être indisponible ou obsolète.",
   searching: "Recherche en cours…",
+  searchTimedOut: "Le délai de recherche a expiré. Les résultats peuvent être incomplets.",
   refineSearch: "Affinez la recherche pour voir plus de résultats",
   openFailed: "Impossible d’ouvrir la session",
   expandBranch: "Développer",
@@ -604,6 +611,7 @@ const pt: LabelDict = {
   noMatches: "Nenhum resultado correspondente",
   listUnavailable: "A lista pode estar indisponível ou desatualizada.",
   searching: "Pesquisando…",
+  searchTimedOut: "O tempo limite da pesquisa foi atingido. Os resultados podem estar incompletos.",
   refineSearch: "Refine a pesquisa para ver mais resultados",
   openFailed: "Não foi possível abrir a sessão",
   expandBranch: "Expandir",
@@ -678,6 +686,7 @@ const ru: LabelDict = {
   noMatches: "Совпадений нет",
   listUnavailable: "Список может быть недоступен или устареть.",
   searching: "Идёт поиск…",
+  searchTimedOut: "Время ожидания поиска истекло. Результаты могут быть неполными.",
   refineSearch: "Уточните запрос, чтобы увидеть больше результатов",
   openFailed: "Не удалось открыть сеанс",
   expandBranch: "Развернуть",

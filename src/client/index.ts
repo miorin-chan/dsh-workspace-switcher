@@ -47,32 +47,17 @@ import { createGroupingPreferences } from './grouping'
 import { NS } from './labels'
 import { buildRows, filterRows, relativeTime, shortenPath, toMillis, SHORTLIST } from './model'
 import { SwitcherOverlay, type NavigationActions } from './navigation'
-import { buildNavigation, contentHits, filterTree, flattenTree, initialExpansion, searchSessions, stepNavigationIndex } from './navigation-model'
+import { buildNavigation, filterTree, flattenTree, initialExpansion, searchSessions, stepNavigationIndex } from './navigation-model'
 import { HERO_SLOT, heroInjection, registerLocale } from './remote'
+import { remoteSearchQuery, resolveHistorySearch, startSearch } from './search'
 import { sessionStatuses } from './session-presentation'
 import { createRecentSessions } from './recent-sessions'
 import { createSwitcherControls, installPreviousSessionShortcut, installSwitcherShortcuts } from './shortcuts'
-import { createViewPreferences, moveSession, type ArchiveFilter } from './view-preferences'
+import { createViewPreferences, moveSession } from './view-preferences'
 import { placeWorkspacePopover, WorkspacePicker, type WorkspacePickerProps } from './view'
 
 /** Services this module needs before `apply` runs. */
 export const inject = ['slots', 'locale', 'uiWorkspace', 'workspaces', 'remote', 'sessions', 'shortcuts', 'contextMenus']
-
-type HistoryArchive = 'all' | 'archived' | 'unarchived'
-
-interface SessionTitleHistorySearch {
-  search(query: string, signal: AbortSignal, archive?: HistoryArchive): ReturnType<Context['sessions']['search']>
-}
-
-const historyArchive = {
-  'show-archived': 'all',
-  'only-archived': 'archived',
-  'hide-archived': 'unarchived',
-} as const satisfies Record<ArchiveFilter, HistoryArchive>
-
-function hasTitleHistorySearch(service: unknown): service is SessionTitleHistorySearch {
-  return typeof service === 'object' && service !== null && 'search' in service && typeof service.search === 'function'
-}
 
 /**
  * Register the shared picker UI and shortcuts for this Client lifetime.
@@ -92,13 +77,8 @@ export function apply(ctx: Context): void {
     groupingPreferences,
     viewPreferences: createViewPreferences(),
     workspaceLabel: ctx.locale.bind('workspace'),
-    searchContent: (query, signal, archiveFilter) => {
-      // Resolve per query so enabling or disabling the provider needs no switcher restart.
-      const service: unknown = ctx.get('sessionTitleHistorySearch')
-      return hasTitleHistorySearch(service)
-        ? service.search(query, signal, historyArchive[archiveFilter])
-        : ctx.sessions.search(query, signal)
-    },
+    searchBody: (query, signal) => ctx.sessions.search(query, signal),
+    searchHistory: resolveHistorySearch(ctx),
     runSessionAction: (target, id, icon) => {
       const menu = contextMenus.resolve(target)
       try {
@@ -158,8 +138,9 @@ export const __test = {
   filterTree,
   flattenTree,
   initialExpansion,
-  contentHits,
+  remoteSearchQuery,
   searchSessions,
+  startSearch,
   stepNavigationIndex,
   filterRows,
   shortenPath,

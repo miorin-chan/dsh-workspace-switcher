@@ -16,11 +16,11 @@ import { FLAT, WORKSPACES, WORKSPACE_TREE, isGrouping, type GroupBy, type create
 import type { TranslateSeat } from './labels'
 import { filterRows, relativeTime, shortenPath } from './model'
 import {
-  buildNavigation, contentHits, filterTree, flattenTree, initialExpansion, mainSessionId, searchSessions, stepNavigationIndex,
-  type BranchRow, type ContentHits, type ContentSearch, type NavigationCatalog, type NavigationRow, type SearchHit,
-  type SessionId, type SessionResult,
+  buildNavigation, filterTree, flattenTree, initialExpansion, mainSessionId, searchSessions, stepNavigationIndex,
+  type BranchRow, type NavigationCatalog, type NavigationRow, type SessionId, type SessionResult,
 } from './navigation-model'
 import type { createRecentSessions } from './recent-sessions'
+import { IDLE_SEARCH, PENDING_SEARCH, remoteSearchQuery, startSearch, type BodySearch, type HistorySearch, type SearchProgress } from './search'
 import { SessionQuickActions, type RunSessionAction, type SessionActionAccess } from './session-quick-actions'
 import { sessionStatuses, type SessionStatusSnapshot } from './session-presentation'
 import type { createSwitcherControls, SwitcherMode } from './shortcuts'
@@ -31,7 +31,6 @@ import { FLAT_ORDER, createViewPreferences, isArchiveFilter, isOrderBy, moveSess
 const h = React.createElement
 const { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } = React
 const NO_EXPANSIONS: ReadonlyMap<string, boolean> = new Map()
-const NO_HITS: readonly SearchHit[] = []
 
 type Controls = ReturnType<typeof createSwitcherControls>
 
@@ -40,7 +39,8 @@ export interface NavigationActions {
   readonly groupingPreferences: ReturnType<typeof createGroupingPreferences>
   readonly viewPreferences: ReturnType<typeof createViewPreferences>
   readonly workspaceLabel: PropsLocale<'workspace'>['t']
-  readonly searchContent: ContentSearch
+  readonly searchBody: BodySearch
+  readonly searchHistory: HistorySearch
   readonly openSession: (id: SessionId) => void
   readonly startSession: (id: WorkspaceId) => void
   readonly runSessionAction: RunSessionAction
@@ -80,7 +80,7 @@ export function SwitcherOverlay(props: OverlayProps): ReactNode {
 
 function NavigationDialog({ mode, controls, groupingPreferences, viewPreferences, t, useWorkspaces, useSessions, usePanelInfo,
   useContextMenu, renderFactorySlot, useRemoteAccess, useSessionAccess, useSessionStatus, useRowMenuTarget, useWorkspaceAccess,
-  workspaceLabel, searchContent, openSession, startSession, addWorkspace, runSessionAction,
+  workspaceLabel, searchBody, searchHistory, openSession, startSession, addWorkspace, runSessionAction,
 }: OverlayProps & { mode: SwitcherMode }): ReactNode {
   const workspaces = useWorkspaces(state => state)
   const sessions = useSessions(state => state)
@@ -124,8 +124,7 @@ function NavigationDialog({ mode, controls, groupingPreferences, viewPreferences
   const activeNewSessionButton = useRef<HTMLButtonElement>(null)
   const listId = useId()
   const trimmed = query.trim()
-  const remoteQuery = choosing ? '' : trimmed.replaceAll('\0', '')
-  const remote = useContentSearch(remoteQuery, view.archiveFilter, searchContent)
+  const remote = useRemoteSearch(remoteSearchQuery(trimmed, choosing), view.archiveFilter, searchBody, searchHistory)
   const workspaceToReveal = addedWorkspaceId ?? hero?.selectedId
   const autoExpanded = useMemo(() => new Set(initialExpansion(roots, workspaceToReveal,
     workspaceToReveal === undefined ? currentId : undefined)), [roots, workspaceToReveal, currentId])
@@ -156,7 +155,7 @@ function NavigationDialog({ mode, controls, groupingPreferences, viewPreferences
   const optionId = useCallback((i: number) => `${listId}-${i}`, [listId])
   const title = choosing ? t('dialog.title')
     : tree ? choices.find(choice => choice.id === groupBy)?.label ?? t('workspaceTree') : t('sessionSearch')
-  const pending = rows.length === 0 && (remote.pending
+  const pending = rows.length === 0 && !remote.timedOut && (remote.pending
     || (workspaces.phase !== 'ready' && workspaces.state !== 'error')
     || (!choosing && sessions.phase !== 'ready'))
 
@@ -336,8 +335,8 @@ function NavigationDialog({ mode, controls, groupingPreferences, viewPreferences
   }, [orders, view, changeView])
   const catalogError = workspaces.state === 'error'
   const empty = pending ? h(Skeleton, { rows: 5 })
-    : h('div', { className: 'wsp-empty', role: 'status' }, t(catalogError ? 'listUnavailable'
-      : trimmed !== '' ? 'noMatches'
+    : h('div', { className: 'wsp-empty', role: 'status' }, t(remote.timedOut ? 'searchTimedOut'
+      : catalogError ? 'listUnavailable' : trimmed !== '' ? 'noMatches'
         : tree && (choosing || view.archiveFilter !== 'only-archived') ? 'empty.noWorkspacesTitle' : 'noSessions'))
 
   // Reuse the exact React elements for unaffected rows so cursor movement never rebuilds their
@@ -458,6 +457,7 @@ function NavigationDialog({ mode, controls, groupingPreferences, viewPreferences
     }, renderGroup()),
     status: h(React.Fragment, null,
       catalogError && rows.length > 0 ? h('div', { className: 'wsp-warning', role: 'status' }, t('listUnavailable')) : null,
+      remote.timedOut && rows.length > 0 ? h('div', { className: 'wsp-warning', role: 'status' }, t('searchTimedOut')) : null,
       error === undefined ? null : h(ErrorBanner, {
         ...error, dismiss: t('dismiss'), onDismiss: () => setError(undefined),
       }),
@@ -517,7 +517,8 @@ function NavigationDialog({ mode, controls, groupingPreferences, viewPreferences
       ),
       h('span', { className: 'wsp-dialog-count', role: 'status' },
         remote.pending ? t('searching') : remote.hasMore ? t('refineSearch')
-          : pending ? t('loadingList') : trimmed === '' && tree ? null : t('countResults', { n: rows.length })),
+          : pending ? t('loadingList') : (trimmed === '' && tree) || (remote.timedOut && rows.length === 0)
+            ? null : t('countResults', { n: rows.length })),
     ),
   })
 }
@@ -667,38 +668,15 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-/** One settled content search, or `undefined` when it rejected. */
-async function settledSearch(
-  search: ContentSearch, query: string, signal: AbortSignal, archiveFilter: ArchiveFilter,
-): Promise<Awaited<ReturnType<ContentSearch>> | undefined> {
-  try {
-    return await search(query, signal, archiveFilter)
-  } catch {
-    return undefined
-  }
-}
-
-/**
- * Debounced remote search for the current query. A refused or rejected search
- * contributes no hits and raises no notice, so the dialog keeps its local title,
- * path, and ID matches as the shipped sidebar does.
- */
-function useContentSearch(query: string, archiveFilter: ArchiveFilter, search: ContentSearch) {
-  const [result, setResult] = useState<{ query: string; archiveFilter: ArchiveFilter } & ContentHits>()
+function useRemoteSearch(query: string, archiveFilter: ArchiveFilter, searchBody: BodySearch, searchHistory: HistorySearch) {
+  // An identity per request also hides stale results when the user returns to the same query or filter.
+  const request = useMemo(() => ({ query, archiveFilter, searchBody, searchHistory }), [query, archiveFilter, searchBody, searchHistory])
+  const [result, setResult] = useState<{ request: typeof request; progress: SearchProgress }>()
   useEffect(() => {
-    setResult(undefined)
-    if (query === '' || query.length > 500) return
-    const abort = new AbortController()
-    const timer = window.setTimeout(async () => {
-      const response = await settledSearch(search, query, abort.signal, archiveFilter)
-      if (abort.signal.aborted) return
-      setResult({ query, archiveFilter, ...contentHits(response) })
-    }, 250)
-    return () => { window.clearTimeout(timer); abort.abort() }
-  }, [query, archiveFilter, search])
-  const current = query !== '' && result?.query === query && result.archiveFilter === archiveFilter ? result : undefined
-  return {
-    hits: current?.hits ?? NO_HITS, hasMore: current?.hasMore ?? false,
-    pending: query !== '' && query.length <= 500 && current === undefined,
-  }
+    if (request.query === '') return
+    return startSearch(request.query, request.archiveFilter, request.searchBody, request.searchHistory,
+      progress => setResult({ request, progress }))
+  }, [request])
+  if (query === '') return IDLE_SEARCH
+  return result?.request === request ? result.progress : PENDING_SEARCH
 }
