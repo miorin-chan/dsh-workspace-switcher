@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { Context } from '@deepseek-ai/cordis'
 import { CSS } from '../src/client/styles.ts'
 
 test('workspace navigation highlights the cursor independently of selection', () => {
@@ -491,6 +492,76 @@ test('merges metadata and content hits without duplicate or non-openable rows', 
   assert.deepEqual(results.map(({ id, snippet }) => [id, snippet]), [
     ['code', 'metadata plus content'], ['root-session', 'body-only match'],
   ])
+})
+
+test('both switcher layouts consume optional old-title hits and restore native search on unload', async () => {
+  const { ctx, registrations } = fakeContext()
+  const root = new Context()
+  const query = 'Retired draft name'
+  const signal = new AbortController().signal
+  const native = { ok: true, value: { items: [{ sessionId: 'loose', snippet: 'Body match' }], hasMore: false } }
+  const oldTitle = 'Former title: Retired draft name'
+  const archivedTitle = 'Former title: Retired draft name (alternate)'
+  const withHistory = { ok: true, value: { items: [
+    { sessionId: 'code', snippet: oldTitle }, { sessionId: 'archived', snippet: archivedTitle },
+  ], hasMore: true } }
+  let nativeCalls = 0
+  const historyFilters = []
+  ctx.sessions = { async search(...args) {
+    assert.deepEqual(args, [query, signal])
+    nativeCalls++
+    return native
+  } }
+  const consumer = root.plugin(seat => {
+    ctx.get = seat.get.bind(seat)
+    plugin.apply(ctx)
+  })
+  try {
+    await consumer
+    const { searchContent } = registrations.find(record => record.options.name === 'shell.overlay').options.inject()
+    assert.strictEqual(await searchContent(query, signal, 'hide-archived'), native)
+    const provider = await root.plugin(seat => {
+      const capability = { async search(text, abort, archive) {
+        assert.equal(this, capability)
+        assert.equal(text, query)
+        assert.equal(abort, signal)
+        historyFilters.push(archive)
+        return withHistory
+      } }
+      seat.provide('sessionTitleHistorySearch', capability)
+    })
+    for (const archiveFilter of ['show-archived', 'hide-archived', 'only-archived']) {
+      assert.strictEqual(await searchContent(query, signal, archiveFilter), withHistory)
+    }
+    assert.deepEqual(historyFilters, ['all', 'unarchived', 'archived'])
+    const { hits, hasMore } = contentHits(withHistory)
+    assert.equal(hasMore, true)
+    assert.equal(nativeCalls, 1)
+
+    const { sessions } = navigationFixture('flat')
+    assert.deepEqual(searchSessions(sessions, query, []), [])
+    assert.deepEqual(searchSessions(sessions, query, hits).map(({ id, title, snippet }) => [id, title, snippet]),
+      [['code', 'Fix checkout', oldTitle]])
+
+    const { roots } = navigationFixture('workspace-tree')
+    assert.deepEqual(filterTree(roots, query, false, 'Ungrouped'), [])
+    const matches = filterTree(roots, query, false, 'Ungrouped', hits)
+    const rows = flattenTree(matches, new Map(), new Set(), true, 'Ungrouped')
+    assert.deepEqual(rows.map(row => row.key), ['workspace:project', 'workspace:nested', 'session:code'])
+    assert.deepEqual([rows[2].session.title, rows[2].session.snippet], ['Fix checkout', oldTitle])
+    assert.deepEqual(filterTree(roots, query, true, 'Ungrouped', hits), [])
+    const archivedOnly = navigationFixture('workspace-tree', { orderBy: 'updated', archiveFilter: 'only-archived', orders: {} })
+    assert.deepEqual(filterTree(archivedOnly.roots, query, false, 'Ungrouped', hits)[0].children[0].sessions
+      .map(({ id, snippet }) => [id, snippet]), [['archived', archivedTitle]])
+
+    await provider.dispose()
+    assert.strictEqual(await searchContent(query, signal, 'only-archived'), native)
+    await root.plugin(seat => { seat.provide('sessionTitleHistorySearch', { search: false }) })
+    assert.strictEqual(await searchContent(query, signal, 'show-archived'), native)
+    assert.equal(nativeCalls, 3)
+  } finally {
+    await root.fiber.dispose()
+  }
 })
 
 test('a refused or rejected content search leaves the local matches and raises no notice', () => {

@@ -29,8 +29,8 @@ export interface WorkspaceBranch {
 
 export type SearchHit = SessionSearchResultItem
 
-/** The Host message-content search the dialog drives: a settled page, or the refusal it reports. */
-export type ContentSearch = (query: string, signal: AbortSignal) => Promise<{
+/** The dialog's remote search lane, with the native message-search response shape. */
+export type ContentSearch = (query: string, signal: AbortSignal, archiveFilter: ArchiveFilter) => Promise<{
   readonly ok: true
   readonly value: { readonly items: readonly SearchHit[]; readonly hasMore: boolean }
 } | { readonly ok: false; readonly error: { readonly message: string } }>

@@ -26,7 +26,7 @@ import { sessionStatuses, type SessionStatusSnapshot } from './session-presentat
 import type { createSwitcherControls, SwitcherMode } from './shortcuts'
 import { useTitleMarquee } from './title-marquee'
 import type { SnapshotHook } from './view'
-import { FLAT_ORDER, createViewPreferences, isArchiveFilter, isOrderBy, moveSession } from './view-preferences'
+import { FLAT_ORDER, createViewPreferences, isArchiveFilter, isOrderBy, moveSession, type ArchiveFilter } from './view-preferences'
 
 const h = React.createElement
 const { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } = React
@@ -125,7 +125,7 @@ function NavigationDialog({ mode, controls, groupingPreferences, viewPreferences
   const listId = useId()
   const trimmed = query.trim()
   const remoteQuery = choosing ? '' : trimmed.replaceAll('\0', '')
-  const remote = useContentSearch(remoteQuery, searchContent)
+  const remote = useContentSearch(remoteQuery, view.archiveFilter, searchContent)
   const workspaceToReveal = addedWorkspaceId ?? hero?.selectedId
   const autoExpanded = useMemo(() => new Set(initialExpansion(roots, workspaceToReveal,
     workspaceToReveal === undefined ? currentId : undefined)), [roots, workspaceToReveal, currentId])
@@ -669,34 +669,34 @@ function errorMessage(error: unknown): string {
 
 /** One settled content search, or `undefined` when it rejected. */
 async function settledSearch(
-  search: ContentSearch, query: string, signal: AbortSignal,
+  search: ContentSearch, query: string, signal: AbortSignal, archiveFilter: ArchiveFilter,
 ): Promise<Awaited<ReturnType<ContentSearch>> | undefined> {
   try {
-    return await search(query, signal)
+    return await search(query, signal, archiveFilter)
   } catch {
     return undefined
   }
 }
 
 /**
- * Debounced message-content search for the current query. A search the Host
- * refuses, or that rejects, contributes no hits and raises no notice, so the
- * dialog keeps its local title, path, and ID matches as the shipped sidebar does.
+ * Debounced remote search for the current query. A refused or rejected search
+ * contributes no hits and raises no notice, so the dialog keeps its local title,
+ * path, and ID matches as the shipped sidebar does.
  */
-function useContentSearch(query: string, search: ContentSearch) {
-  const [result, setResult] = useState<{ query: string } & ContentHits>()
+function useContentSearch(query: string, archiveFilter: ArchiveFilter, search: ContentSearch) {
+  const [result, setResult] = useState<{ query: string; archiveFilter: ArchiveFilter } & ContentHits>()
   useEffect(() => {
     setResult(undefined)
     if (query === '' || query.length > 500) return
     const abort = new AbortController()
     const timer = window.setTimeout(async () => {
-      const response = await settledSearch(search, query, abort.signal)
+      const response = await settledSearch(search, query, abort.signal, archiveFilter)
       if (abort.signal.aborted) return
-      setResult({ query, ...contentHits(response) })
+      setResult({ query, archiveFilter, ...contentHits(response) })
     }, 250)
     return () => { window.clearTimeout(timer); abort.abort() }
-  }, [query, search])
-  const current = query !== '' && result?.query === query ? result : undefined
+  }, [query, archiveFilter, search])
+  const current = query !== '' && result?.query === query && result.archiveFilter === archiveFilter ? result : undefined
   return {
     hits: current?.hits ?? NO_HITS, hasMore: current?.hasMore ?? false,
     pending: query !== '' && query.length <= 500 && current === undefined,
