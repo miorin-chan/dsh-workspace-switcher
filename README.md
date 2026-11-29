@@ -29,7 +29,7 @@ The screenshots show the workspace chooser and the New Session chip in the Chine
 
 | | Light | Dark |
 | --- | --- | --- |
-| Workspace chooser | ![Light workspace chooser showing recent workspaces](docs/assets/screenshots/main-light.png) | ![Dark workspace chooser showing recent workspaces](docs/assets/screenshots/main-dark.png) |
+| Workspace chooser | ![Light workspace chooser showing four workspace search results](docs/assets/screenshots/main-light.png) | ![Dark workspace chooser showing four workspace search results](docs/assets/screenshots/main-dark.png) |
 | Workspace chip | ![Light workspace chip on the New Session screen](docs/assets/screenshots/entry-light.png) | ![Dark workspace chip on the New Session screen](docs/assets/screenshots/entry-dark.png) |
 
 [Project documentation](docs/README.md)

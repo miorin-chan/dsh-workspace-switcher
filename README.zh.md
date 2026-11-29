@@ -22,7 +22,7 @@
 
 | | 浅色 | 深色 |
 | --- | --- | --- |
-| 工作区选择器 | ![浅色工作区 chooser，显示最近使用的工作区](docs/assets/screenshots/main-light.png) | ![深色工作区 chooser，显示最近使用的工作区](docs/assets/screenshots/main-dark.png) |
+| 工作区选择器 | ![浅色工作区 chooser，显示四条工作区搜索结果](docs/assets/screenshots/main-light.png) | ![深色工作区 chooser，显示四条工作区搜索结果](docs/assets/screenshots/main-dark.png) |
 | 新会话入口 | ![浅色新会话工作区标签](docs/assets/screenshots/entry-light.png) | ![深色新会话工作区标签](docs/assets/screenshots/entry-dark.png) |
 
 [项目文档](docs/README.md)
