@@ -14,8 +14,9 @@ Search and switch sessions, browse the workspace tree, or choose a folder for a 
   with recent workspaces, session counts, and the total; pick one to choose where the new session starts.
 - **Ctrl+Tab** jumps between recent sessions in the current window (default on macOS and Windows Desktop;
   configurable in **Settings → Shortcuts**).
-- Use **View options** in the workspace tree to change grouping, order, or archive filter; press `Shift+F10`,
-  click `…`, or right-click a row for DSH actions; **Add workspace** uses the local Host picker.
+- Use **View options** in the workspace tree to change grouping, order, or archive filter.
+  In the tree and the chooser, press `Shift+F10`, click `…`, or right-click a row for DSH actions;
+  **Add workspace** uses the local Host picker.
 
 Requires DeepSeek Harness `0.2.2-rc.3` or newer.
 This bundle is part of **Workspace Modular Improvement Plan** (`@miorin/dsh-atlas-workspace`);

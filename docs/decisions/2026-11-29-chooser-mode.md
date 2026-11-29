@@ -76,8 +76,9 @@ chooser 固定扁平；无查询时分「最近使用」（前五）与「其他
 
 ## 实施备注
 
-- `ChooserDialog` 复用 `SwitcherDialog`、`SearchField`、`WorkspaceRowButton`、`SectionHeader`、
-  `AddWorkspaceButton`，以及 `buildRows`/`filterRows` 和 `relativeTime`。
+- `ChooserDialog` 复用插件自身的 `SwitcherDialog`、`SearchField`、`WorkspaceRowButton`、`SectionHeader`、
+  `AddWorkspaceButton`，以及 `buildRows`/`filterRows` 和 `relativeTime`；这些不是 DSH 原生行组件。
+  原生复用边界与后续的行交互统一见[原生复用边界](2026-11-29-native-row-reuse.md)。
 - 查询和 canAdd 通过 `controls` 桥接；打开 chooser 前先捕获查询，再关闭紧凑层，避免关闭重置清空。
 - `focusTrigger` 由 hero 绑定的 `anchorRef` 提供；只在没有其他焦点时调用，避免覆盖 composer。
 - 构建产物已更新；桌面端刷新后按验证计划复验。

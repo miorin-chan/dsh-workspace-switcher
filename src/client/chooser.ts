@@ -12,6 +12,8 @@ import type { ReactNode } from 'react'
 import * as React from 'react'
 
 import type { WorkspaceId, WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
+import type { ContextMenuTarget } from '@deepseek-ai/dsh-client-ui-context-menu/client'
+import type { PropsLocale, PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 
 import type { TranslateSeat } from './labels'
 import {
@@ -22,6 +24,7 @@ import { SwitcherDialog, trapTab } from './dialog'
 import {
   AddWorkspaceButton, EmptyState, ErrorBanner, SearchField, SectionHeader, Skeleton, WorkspaceRowButton,
 } from './components'
+import { menuOpenFor, rowMenuButton, workspaceMenuTarget, type RowMenu } from './row-interaction'
 
 const h = React.createElement
 const { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } = React
@@ -38,6 +41,12 @@ export interface ChooserDialogProps {
   readonly canAdd: boolean
   /** Adopt a local directory after the Host's native picker; undefined when unavailable. */
   readonly addWorkspace?: ((signal: AbortSignal) => Promise<WorkspaceId | undefined>) | undefined
+  /** Standard menu seats, forwarded from the switcher's shell overlay entry. */
+  readonly useContextMenu: PropsRuntime<'shell.overlay'>['useContextMenu']
+  readonly renderFactorySlot: PropsRenderFactories['renderFactorySlot']
+  readonly useRowMenuTarget: SnapshotHook<ContextMenuTarget | null>
+  /** Workspace-browser labels for the row menu; the chooser's `t` is the switcher namespace. */
+  readonly workspaceLabel: PropsLocale<'workspace'>['t']
   readonly onPick: (id: WorkspaceId) => void
   readonly onClose: () => void
 }
@@ -52,10 +61,13 @@ function errorMessage(error: unknown): string {
  * @returns the chooser dialog.
  */
 export function ChooserDialog({
-  initialQuery, selectedId, t, useWorkspaces, useSessions, canAdd, addWorkspace, onPick, onClose,
+  initialQuery, selectedId, t, useWorkspaces, useSessions, canAdd, addWorkspace,
+  useContextMenu, renderFactorySlot, useRowMenuTarget, workspaceLabel, onPick, onClose,
 }: ChooserDialogProps): ReactNode {
   const snapshot = useWorkspaces(state => state)
   const sessions = useSessions(state => state)
+  const { getTriggerProps } = useContextMenu()
+  const openMenuTarget = useRowMenuTarget(value => value)
 
   const [query, setQuery] = useState(initialQuery)
   const [activeId, setActiveId] = useState<string>()
@@ -91,9 +103,28 @@ export function ChooserDialog({
     const abort = new AbortController()
     lifetime.current = abort
     mounted.current = true
+    // A native rename/delete dialog owns focus while it is up. When it closes
+    // back to the body (its opener was a transient menu item), the combobox
+    // takes focus again instead of leaving the chooser keyboard-inert.
+    let retries: number[] = []
+    const refocus = (): void => {
+      for (const timer of retries) window.clearTimeout(timer)
+      const attempt = (): void => {
+        if (!mounted.current || document.activeElement !== document.body) return
+        const nativeOpen = [...document.querySelectorAll('[role="dialog"]')]
+          .some(dialog => dialog !== panelRef.current)
+        if (nativeOpen) return
+        inputRef.current?.focus({ preventScroll: true })
+      }
+      retries = [window.setTimeout(attempt, 0), window.setTimeout(attempt, 120), window.setTimeout(attempt, 400)]
+    }
+    document.addEventListener('focusout', refocus, true)
     return () => {
       mounted.current = false
       abort.abort()
+      document.removeEventListener('focusout', refocus, true)
+      for (const timer of retries) window.clearTimeout(timer)
+      retries = []
     }
   }, [])
 
@@ -108,6 +139,24 @@ export function ChooserDialog({
     return () => window.cancelAnimationFrame(frame)
   }, [])
 
+  // The ellipsis button is its own menu opener, so the native menu returns
+  // focus to it rather than to the search box. Refocus the combobox once the
+  // menu has closed; a native dialog that opened from the menu keeps focus.
+  const menuWasOpen = useRef(false)
+  useEffect(() => {
+    const open = openMenuTarget !== null
+    const wasOpen = menuWasOpen.current
+    menuWasOpen.current = open
+    if (!wasOpen || open) return
+    const timer = window.setTimeout(() => {
+      if (!mounted.current) return
+      const nativeOpen = [...document.querySelectorAll('[role="dialog"]')]
+        .some(dialog => dialog !== panelRef.current)
+      if (!nativeOpen) inputRef.current?.focus({ preventScroll: true })
+    }, 220)
+    return () => window.clearTimeout(timer)
+  }, [openMenuTarget])
+
   const activeOptionId = activeRow === undefined ? undefined : optionId(activeIndex)
   useLayoutEffect(() => {
     if (activeOptionId === undefined) return
@@ -119,6 +168,18 @@ export function ChooserDialog({
     onPick(row.id)
     onClose()
   }, [busy, onPick, onClose])
+
+  /** Capture one flat row as the same workspace menu target the tree uses. */
+  const menuForRow = (row: WorkspaceRow): RowMenu => {
+    const target = workspaceMenuTarget({ id: row.id, path: row.path, title: row.title })
+    return {
+      trigger: getTriggerProps(target, { tabIndex: -1 }),
+      open: menuOpenFor(openMenuTarget, target),
+      button: rowMenuButton(renderFactorySlot, target,
+        workspaceLabel('actions.workspace.aria', { name: row.title }),
+        'wsp-row-action wsp-row-menu'),
+    }
+  }
 
   const add = useCallback(async () => {
     if (busy || !canAdd || addWorkspace === undefined) return
@@ -174,6 +235,11 @@ export function ChooserDialog({
     t,
     compact: false,
     busy,
+    menu: busy ? undefined : menuForRow(row),
+    onFocusRow: () => {
+      setActiveId(row.id)
+      inputRef.current?.focus({ preventScroll: true })
+    },
     onChoose: choose,
     onHover: id => setActiveId(id),
   }))
@@ -211,6 +277,17 @@ export function ChooserDialog({
     )
   }
 
+  // Shift+F10 and the ContextMenu key open the active row's menu from the
+  // search box, matching the workspace tree's search-field binding. Before the
+  // first arrow the current workspace stands in, so the shortcut works on open.
+  const menuRow = activeRow
+    ?? (selectedId === undefined ? undefined : filtered.find(row => row.id === selectedId))
+  const activeMenuKeyDown = busy || menuRow === undefined ? undefined
+    : getTriggerProps(
+      workspaceMenuTarget({ id: menuRow.id, path: menuRow.path, title: menuRow.title }),
+      { tabIndex: -1 },
+    ).onKeyDown
+
   const search = h(SearchField, {
     t,
     value: query,
@@ -221,6 +298,7 @@ export function ChooserDialog({
     inputRef,
     listId: listRendered ? listId : undefined,
     activeOptionId,
+    onKeyDown: activeMenuKeyDown,
   })
 
   const addAction = canAdd ? h(AddWorkspaceButton, { t, busy, onClick: add })

@@ -11,6 +11,7 @@ import {
 } from './glyphs'
 import type { TranslateSeat } from './labels'
 import { relativeTime, shortenPath, type WorkspaceRow } from './model'
+import { BrowserRowFrame, type RowMenu } from './row-interaction'
 
 const h = React.createElement
 
@@ -101,6 +102,10 @@ export interface WorkspaceRowProps {
   readonly compact: boolean
   /** An adoption is in flight; rows keep their shape but cannot choose. */
   readonly busy: boolean
+  /** Browser-row menu wiring; absent in the compact menu. */
+  readonly menu?: RowMenu | undefined
+  /** Chooser: move the active row and hand focus back to the search box. */
+  readonly onFocusRow?: (() => void) | undefined
   readonly onChoose: (row: WorkspaceRow) => void
   readonly onHover: (id: string) => void
 }
@@ -111,9 +116,10 @@ export interface WorkspaceRowProps {
  * @returns the row element.
  */
 export function WorkspaceRowButton({
-  row, id, active, selected, now, t, compact, busy, onChoose, onHover,
+  row, id, active, selected, now, t, compact, busy, menu, onFocusRow, onChoose, onHover,
 }: WorkspaceRowProps): ReactNode {
-  return h('button', {
+  const option = h('button', {
+    ...menu?.trigger,
     type: 'button',
     role: 'option',
     id,
@@ -126,6 +132,7 @@ export function WorkspaceRowButton({
     className: 'wsp-row',
     title: row.path,
     onClick: () => onChoose(row),
+    onFocus: onFocusRow,
     onMouseMove: () => onHover(row.id),
   },
     h('span', { className: 'wsp-row-icon' }, h(FolderGlyph, { size: compact ? 14 : 16 })),
@@ -148,6 +155,12 @@ export function WorkspaceRowButton({
     h('span', { className: 'wsp-row-check', 'aria-hidden': 'true' },
       selected ? h(CheckGlyph, { size: 14 }) : null),
   )
+  return menu === undefined ? option : h(BrowserRowFrame, {
+    className: 'wsp-chooser-row',
+    menuOpen: menu.open,
+    rowMenu: menu.button,
+    children: option,
+  })
 }
 
 /** Section heading inside the list. */

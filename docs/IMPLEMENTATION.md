@@ -27,9 +27,22 @@
   避免覆盖 Hero owner 设置的 composer。
 - chooser 不读写 `groupingPreferences`，也不显示视图选项；`NavigationDialog` 只负责浏览模式，不再包含 `choosing` 条件。
 
+## 行交互与原生复用边界
+
+- 原生行组件 `ProjectRowItem` / `SessionNodeItem` 不是公开复用出口；插件不打包其源码，只通过公开服务复用行交互。
+  原生复用清单与限制见[设计记录](decisions/2026-11-29-native-row-reuse.md)。
+- `row-interaction.ts` 提供树与 chooser 共用的 `workspaceMenuTarget`、`menuOpenFor`、
+  `rowMenuButton` 和 `BrowserRowFrame`。
+  工作区树与 chooser 的 workspace 行都用这一套：`getTriggerProps` 绑定右键、`Shift+F10` 与 ContextMenu 键，
+  `contextMenu.button` 生成行尾省略号，`useRowMenuTarget` 驱动菜单打开状态。
+- chooser 是 combobox：右键打开菜单时，行的 focus 事件把该行设为 active 并把焦点送回搜索框；菜单关闭后焦点回到搜索框。
+  省略号在 hover 或触摸时显示，键盘等价入口是搜索框上的 `Shift+F10`；删除工作区后重新计算 active，不把焦点落到 body。
+- 紧凑层保留菜单语义：`WorkspaceRowButton` 不接行菜单；原生 hero 的 `Menu` 同样没有右键。
+  紧凑层的自绘边界是搜索、相对时间和会话数，原生 `Menu` 无法容纳搜索框。
+
 ## 菜单、状态与测试边界
 
-- 视图菜单使用 DSH Web 共享 `Menu` 与原生图标；行内省略号由 `contextMenu.button` 创建，
+- 视图菜单使用 DSH Web 共享 `Menu` 与原生图标；浏览模式与 chooser 的 workspace 行内省略号由 `contextMenu.button` 创建，
   右键与 `Shift+F10` 通过 `useContextMenu` 绑定，行内快捷按钮解析 DSH 已注册的同一菜单动作。
 - 会话状态沿用官方行优先级与共享 `StateDot`；「上一个会话」历史以最大 32 条保存在当前窗口插件实例中；
   非平铺分组偏好、排序与归档筛选保存在浏览器本地存储。
