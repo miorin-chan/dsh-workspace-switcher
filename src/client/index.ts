@@ -1,9 +1,10 @@
 /**
  * Browser half of `dsh-workspace-switcher`.
  *
- * The New Session chooser keeps its five-row shortlist. Its expanded dialog
- * shares its controls and theme with the frame-wide Session search and Workspace
- * tree. The tree delegates New Session picks to the currently mounted Hero.
+ * The New Session chooser keeps its five-row shortlist; its full chooser is a
+ * distinct mode of the frame-wide switcher, while the regular workspace tree
+ * stays the browsing mode. The tree delegates New Session picks to the
+ * currently mounted Hero.
  *
  * `client.js` is generated from `src/client/` by `scripts/build.mjs` and is
  * committed; edit the sources, never the artifact. The module loader envelope
@@ -113,7 +114,12 @@ export function apply(ctx: Context): void {
     const current = React.useRef(props)
     React.useLayoutEffect(() => { current.current = props }, [props])
     React.useLayoutEffect(() => controls.bindHero(() => current.current), [])
-    return React.createElement(WorkspacePicker, props)
+    return React.createElement(WorkspacePicker, {
+      ...props,
+      onBrowseAll: query => controls.openChooser(query),
+      onQueryChange: query => controls.setHeroQuery(query),
+      onCanAdd: canAdd => controls.setHeroCanAdd(canAdd),
+    })
   }
   // Priority -1 shadows the shipped picker: in a single slot the lowest
   // priority renders. Disabling this bundle restores the shipped menu.

@@ -54,7 +54,8 @@ Node.js 22.18 or newer runs the `.test.mts` files directly.
   Never edit the artifact: the `--check` in `npm run check` keeps it in step with the sources.
   - `index.ts` registers the locale dictionaries and shadows the shipped hero picker.
   - `remote.ts` wraps the DSH services and builds the hero slot's inject face.
-  - `view.ts` renders the picker; `components.ts` and `glyphs.ts` hold its pieces.
+  - `view.ts` renders the compact hero picker; `chooser.ts` renders the switcher's full workspace chooser;
+    `components.ts` and `glyphs.ts` hold their pieces.
   - `model.ts` is the pure row, recency, and filter model; `labels.ts` and `styles.ts` hold the runtime copy
     and the component stylesheet.
 - `src/host/index.ts` is the inert Host half that lets the bundle row load.

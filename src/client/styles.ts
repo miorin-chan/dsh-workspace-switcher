@@ -254,9 +254,6 @@ export const CSS = `
     color: var(--dsw-alias-label-primary);
   }
 }
-/* Optical overhang: the 14px glyph, not its 28px hitbox, lands on the 24px
- * gutter the rest of the card uses. */
-.wsp-back { margin-left: -6px; }
 .wsp-dialog-search {
   flex: none;
   padding: 0 24px 12px;
@@ -350,9 +347,7 @@ export const CSS = `
 .wsp-tree-icon[data-current='true'] { color: var(--dsw-alias-state-business-primary); }
 .wsp-tree-arrow { color: var(--dsw-alias-label-caption); transition: transform 150ms var(--ds-ease-in-out, ease); }
 .wsp-tree-icon > .wsp-tree-arrow { display: none; }
-.wsp-tree-disclosure { margin-inline-end: 4px; }
-.wsp-tree-disclosure:dir(rtl) .wsp-tree-arrow, .wsp-tree-icon:dir(rtl) > .wsp-tree-arrow { transform: rotate(180deg); }
-.wsp-tree-disclosure[data-expanded='true'] .wsp-tree-arrow,
+.wsp-tree-icon:dir(rtl) > .wsp-tree-arrow { transform: rotate(180deg); }
 .wsp-tree-icon[data-expanded='true'] > .wsp-tree-arrow { transform: rotate(90deg); }
 @media (hover: hover) {
   .wsp-navigation-row:hover .wsp-tree-icon[data-swap='true'] > .wsp-tree-folder { display: none; }

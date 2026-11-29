@@ -197,7 +197,7 @@ export interface TreeMatch {
 }
 
 export function filterTree(
-  roots: readonly WorkspaceBranch[], query: string, choosing: boolean, ungrouped: string,
+  roots: readonly WorkspaceBranch[], query: string, ungrouped: string,
   hits: readonly SearchHit[] = [],
 ): TreeMatch[] {
   const bySession = new Map(hits.map(hit => [hit.sessionId, hit.snippet]))
@@ -205,10 +205,9 @@ export function filterTree(
 
   function matchBranches(branches: readonly WorkspaceBranch[], text: string): TreeMatch[] {
     return branches.flatMap(branch => {
-      if (choosing && branch.workspace === undefined) return []
       const matches = filterRows([branch.workspace ?? { title: ungrouped, path: '' }], text).length > 0
       const children = matchBranches(branch.children, matches ? '' : text)
-      const hits = choosing ? [] : branch.sessions.filter(session => matches || bySession.has(session.id)
+      const hits = branch.sessions.filter(session => matches || bySession.has(session.id)
         || filterRows([session], text).length > 0)
         .map(session => ({ ...session, snippet: bySession.get(session.id) }))
       return matches || children.length > 0 || hits.length > 0 ? [{ branch, children, sessions: hits }] : []

@@ -1,12 +1,13 @@
 # 工作区切换器实现说明
 
-产品交互与成功标准见[产品设计](DESIGN.md)，宿主内置插槽限制评估见[当前 DSH 接口核对](browser-extension-notes.md)。
+产品交互与成功标准见[产品设计](DESIGN.md)，入口收口决定见[chooser 模式设计记录](decisions/2026-11-29-chooser-mode.md)，
+宿主内置插槽限制评估见[当前 DSH 接口核对](browser-extension-notes.md)。
 
 ## 弹窗接入与数据来源
 
 - 插件通过 `shell.overlay` 渲染独立浏览器弹窗，消费 DSH 的工作区与会话快照、实时会话状态、消息内容搜索与导航能力，
   同时保留内置侧栏使用自身组件与扩展贡献；两者共享官方最新祖先工作区树归属算法（含 UNC 共享根与同路径别名）。
-- 两个快捷键的弹窗并行运行正文和旧标题搜索。
+- `Mod+K` 与工作区树的 `Mod+Shift+K` 弹窗并行运行正文和旧标题搜索。
   正文直接调用 `ctx.sessions.search(query, signal)`，最长等待约五秒。
   旧标题从 `ctx.get` 动态读取可选 Client 服务 `sessionTitleHistorySearch`，
   调用 `searchHistory(query, signal, archive)`；服务不查询正文，
@@ -16,9 +17,15 @@
   正文超时只取消正文；任一超时都会保留本地化提示，即使另一条路径仍在等待、没有匹配项或已显示结果。
   弹窗按会话 ID 合并结果，平铺结果保留先到匹配的顺序，工作区视图继续按原分组与排序呈现。
   原生正文依赖 Host `session-query-sqlite`（DSH 默认 `openAt: never`）；未启用时继续显示本地和可用的旧标题匹配。
-  只选工作区时不发出请求。
-- 新会话页紧凑标签通过接管 `workspace.picker` 呈现最近五个工作区及展开入口，
-  选择已登记工作区时调用 Hero `onPick` 以复用草稿和 Agent preset 流程。
+  chooser 不发出搜索请求。
+- 新会话页紧凑标签通过接管 `workspace.picker` 呈现最近五个工作区和搜索；
+  「全部 N 个」调用 `controls.openChooser(query)` 关闭紧凑层，并打开 switcher 的 chooser 模式。
+  chooser 是独立的 `ChooserDialog`，用 `buildRows`/`filterRows` 渲染扁平最近使用列表、相对时间、会话数、
+  选中勾和底栏总数；选工作区时走 `controls.pickWorkspace`，最终仍调用 Hero `onPick`，复用草稿和 Agent preset 流程。
+- 查询和添加可用性由 `controls` 桥接：紧凑层在查询变化时写入，打开 chooser 前先捕获，避免关闭紧凑层时的重置清空值。
+  `focusTrigger` 由 Hero 绑定的标签 `anchorRef` 提供；关闭时先保留仍连接的 origin，没有其他焦点时再回到标签，
+  避免覆盖 Hero owner 设置的 composer。
+- chooser 不读写 `groupingPreferences`，也不显示视图选项；`NavigationDialog` 只负责浏览模式，不再包含 `choosing` 条件。
 
 ## 菜单、状态与测试边界
 

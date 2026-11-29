@@ -1,6 +1,5 @@
 import {
   IconCheckOutlineRegular,
-  IconChevronLeftOutlineRegular,
   IconChevronRightOutlineRegular,
   IconCloseOutlineRegular,
   IconFolderCloseRegular,
@@ -32,7 +31,6 @@ export const PlusGlyph = platformGlyph(IconPlusOutlineRegular)
 export const CheckGlyph = platformGlyph(IconCheckOutlineRegular)
 export const CloseGlyph = platformGlyph(IconCloseOutlineRegular)
 export const ChevronRightGlyph = platformGlyph(IconChevronRightOutlineRegular)
-export const ChevronLeftGlyph = platformGlyph(IconChevronLeftOutlineRegular)
 
 /** Draw the switcher-specific glyphs with the same size and color contract. */
 function Glyph({ paths, size = 16, className }: GlyphProps & { readonly paths: readonly string[] }): ReactNode {

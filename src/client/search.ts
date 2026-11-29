@@ -30,8 +30,7 @@ const UNAVAILABLE: HistorySearchOutcome = { status: 'unavailable' }
 const DEBOUNCE_MS = 250
 const BODY_TIMEOUT_MS = 5000
 
-export function remoteSearchQuery(query: string, choosing: boolean): string {
-  if (choosing) return ''
+export function remoteSearchQuery(query: string): string {
   const phrase = query.trim().replaceAll('\0', '')
   return phrase.length <= 500 ? phrase : ''
 }

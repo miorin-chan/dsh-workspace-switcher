@@ -7,32 +7,65 @@ import type { createRecentSessions } from './recent-sessions'
 
 export const SWITCHER_MODAL = 'workspace-switcher'
 export type SwitcherMode = 'sessions' | 'workspaces'
-type HeroPicker = Pick<WorkspacePickerProps, 'onPick' | 'onClose' | 'selectedId'>
+
+type HeroProps = Pick<WorkspacePickerProps, 'onPick' | 'onClose' | 'selectedId' | 'anchorRef'>
+type HeroPicker = HeroProps & {
+  readonly canAdd: boolean
+  readonly query: string
+  readonly focusTrigger: () => void
+}
 
 export function createSwitcherControls() {
   let mode: SwitcherMode | null = null
   let origin: HTMLElement | null = null
+  let heroQuery = ''
+  let heroCanAdd = false
+  let chooserQuery = ''
   const listeners = new Set<() => void>()
-  const heroPickers = new Set<() => HeroPicker>()
+  const heroPickers = new Set<() => HeroProps>()
   const setMode = (next: SwitcherMode | null) => {
     if (mode === next) return
     mode = next
+    if (next === null) chooserQuery = ''
     for (const listener of listeners) listener()
     if (next === null) {
       const previous = origin
       origin = null
       window.requestAnimationFrame(() => {
-        if (mode === null && previous?.isConnected) previous.focus({ preventScroll: true })
+        if (mode !== null) return
+        if (previous?.isConnected) {
+          previous.focus({ preventScroll: true })
+          return
+        }
+        const active = document.activeElement
+        if (active === null || active === document.body || active === document.documentElement) {
+          hero()?.focusTrigger()
+        }
       })
     }
   }
-  const hero = () => [...heroPickers].at(-1)?.()
+  const hero = (): HeroPicker | undefined => {
+    const picker = [...heroPickers].at(-1)?.()
+    if (picker === undefined) return undefined
+    return {
+      ...picker,
+      canAdd: heroCanAdd,
+      query: heroQuery,
+      focusTrigger: () => {
+        const anchor: HTMLElement | null = picker.anchorRef?.current ?? null
+        if (anchor !== null && typeof anchor.focus === 'function') anchor.focus({ preventScroll: true })
+      },
+    }
+  }
   return {
     hero,
-    bindHero(get: () => HeroPicker) {
+    bindHero(get: () => HeroProps) {
       heroPickers.add(get)
       return () => { heroPickers.delete(get) }
     },
+    setHeroQuery(value: string) { heroQuery = value },
+    setHeroCanAdd(value: boolean) { heroCanAdd = value },
+    chooserQuery: () => chooserQuery,
     pickWorkspace(id: WorkspaceId) { hero()?.onPick(id) },
     getSnapshot: () => mode,
     subscribe(listener: () => void) {
@@ -40,10 +73,25 @@ export function createSwitcherControls() {
       return () => { listeners.delete(listener) }
     },
     close: () => setMode(null),
-    toggle(next: SwitcherMode) {
+    openChooser(query?: string) {
+      const initial = query ?? heroQuery
       if (mode === null) {
         origin = document.activeElement instanceof HTMLElement ? document.activeElement : null
         hero()?.onClose()
+      }
+      chooserQuery = initial
+      setMode('workspaces')
+    },
+    toggle(next: SwitcherMode) {
+      if (mode === null) {
+        origin = document.activeElement instanceof HTMLElement ? document.activeElement : null
+        const initial = next === 'workspaces' ? heroQuery : ''
+        hero()?.onClose()
+        chooserQuery = initial
+      } else if (next === 'workspaces') {
+        chooserQuery = heroQuery
+      } else {
+        chooserQuery = ''
       }
       setMode(mode === next ? null : next)
     },

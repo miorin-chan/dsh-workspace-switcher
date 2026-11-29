@@ -1,7 +1,7 @@
 /**
- * The picker: the shadowing hero chooser with its compact popover and the
- * expanded dialog. All data reads arrive as hook seats; all writes go through
- * the injected Host actions.
+ * The compact hero picker. It renders the five-row shortlist anchored to the
+ * workspace tag; the full chooser lives in the switcher's chooser mode. All
+ * data reads arrive as hook seats; all writes go through the injected actions.
  */
 
 import type { ReactNode, RefObject } from 'react'
@@ -15,7 +15,7 @@ import type { TranslateSeat } from './labels'
 import {
   SHORTLIST, buildRows, filterRows, type SessionSummary, type WorkspaceRow,
 } from './model'
-import { SwitcherDialog, trapTab } from './dialog'
+import { trapTab } from './dialog'
 import { createPortal } from './portal'
 import { CSS } from './styles'
 import {
@@ -132,6 +132,12 @@ export interface WorkspacePickerProps {
   readonly createWorkspace?: ((input: { path: string }) => Promise<WorkspaceView | null | undefined>) | undefined
   /** Whether the connected Host runs on this machine. */
   readonly localHost?: boolean | undefined
+  /** Open the switcher's full chooser with the current query. */
+  readonly onBrowseAll?: ((query: string) => void) | undefined
+  /** Publish the compact query so the chooser can start with it. */
+  readonly onQueryChange?: ((query: string) => void) | undefined
+  /** Publish the add availability so the chooser can match it. */
+  readonly onCanAdd?: ((canAdd: boolean) => void) | undefined
 }
 
 const EMPTY_WORKSPACES: WorkspaceSnapshot = {
@@ -162,7 +168,7 @@ function useEmptySnapshot<Snapshot, Selected>(
 }
 
 /**
- * The shadowing hero picker: compact popover plus the expanded chooser.
+ * The shadowing hero picker's compact popover.
  * @param props - owner share, standard hooks, injected actions, locale seat.
  * @returns portal content.
  */
@@ -170,6 +176,7 @@ export function WorkspacePicker(props: WorkspacePickerProps): ReactNode {
   const {
     open, anchorRef, selectedId, onPick, onClose, t,
     useWorkspaces, useSessions, useDirectoryFlow, pickDirectory, createWorkspace, localHost,
+    onBrowseAll, onQueryChange, onCanAdd,
   } = props
 
   const useWorkspaceRows: SnapshotHook<WorkspaceSnapshot> = typeof useWorkspaces === 'function'
@@ -187,7 +194,6 @@ export function WorkspacePicker(props: WorkspacePickerProps): ReactNode {
   const flowAvailable = useFlow(value => value === true)
 
   const [query, setQuery] = useState('')
-  const [expanded, setExpanded] = useState(false)
   const [activeId, setActiveId] = useState<string | null>(null)
   const [placement, setPlacement] = useState<Placement | null>(null)
   const [busy, setBusy] = useState(false)
@@ -207,13 +213,12 @@ export function WorkspacePicker(props: WorkspacePickerProps): ReactNode {
   )
   const filtered = useMemo(() => filterRows(rows, query), [rows, query])
   const compactRows = filtered.slice(0, SHORTLIST)
-  const visibleRows = expanded ? filtered : compactRows
   // No row is highlighted until the user points at one, moves the keyboard
   // highlight, or types a query. Opening the picker and pressing Enter must
   // not silently select the most recent Workspace.
-  const activeRow = visibleRows.find(row => row.id === activeId)
-    ?? (query.trim() === '' ? undefined : visibleRows[0])
-  const activeIndex = activeRow === undefined ? -1 : visibleRows.indexOf(activeRow)
+  const activeRow = compactRows.find(row => row.id === activeId)
+    ?? (query.trim() === '' ? undefined : compactRows[0])
+  const activeIndex = activeRow === undefined ? -1 : compactRows.indexOf(activeRow)
   const optionId = (index: number): string => 'wsp-opt-' + uid + '-' + index
 
   const pending = snapshot.phase !== 'ready' && snapshot.items.length === 0
@@ -226,6 +231,8 @@ export function WorkspacePicker(props: WorkspacePickerProps): ReactNode {
     && flowAvailable
     && typeof pickDirectory === 'function'
     && typeof createWorkspace === 'function'
+
+  useEffect(() => { onCanAdd?.(canAdd) }, [canAdd, onCanAdd])
 
   // Reset transient state while closed, and hand focus back to the trigger
   // after a dismissal. Resetting while closed keeps the next open frame clean.
@@ -240,7 +247,7 @@ export function WorkspacePicker(props: WorkspacePickerProps): ReactNode {
     wasOpen.current = false
     closedRef.current = true
     setQuery('')
-    setExpanded(false)
+    onQueryChange?.('')
     setActiveId(null)
     setPlacement(null)
     setError(null)
@@ -261,7 +268,7 @@ export function WorkspacePicker(props: WorkspacePickerProps): ReactNode {
     return () => window.clearInterval(timer)
   }, [open])
 
-  // Focus the search field on open and whenever the compact/dialog surface swaps.
+  // Focus the search field on open.
   useLayoutEffect(() => {
     if (!open) return undefined
     const frame = window.requestAnimationFrame(() => {
@@ -269,11 +276,11 @@ export function WorkspacePicker(props: WorkspacePickerProps): ReactNode {
       if (input) input.focus({ preventScroll: true })
     })
     return () => window.cancelAnimationFrame(frame)
-  }, [open, expanded])
+  }, [open])
 
   // The visual viewport tracks the usable area when a mobile keyboard opens.
   useLayoutEffect(() => {
-    if (!open || expanded) return undefined
+    if (!open) return undefined
     const viewport = window.visualViewport
     let frame = 0
     const update = (): void => {
@@ -310,7 +317,7 @@ export function WorkspacePicker(props: WorkspacePickerProps): ReactNode {
       window.removeEventListener('resize', schedule)
       window.removeEventListener('scroll', schedule, true)
     }
-  }, [open, expanded, anchorRef])
+  }, [open, anchorRef])
 
   // Follow the keyboard highlight inside a long list.
   useEffect(() => {
@@ -321,7 +328,7 @@ export function WorkspacePicker(props: WorkspacePickerProps): ReactNode {
     if (active && typeof active.scrollIntoView === 'function') {
       active.scrollIntoView({ block: 'nearest' })
     }
-  }, [open, expanded, activeRow?.id, placement?.maxHeight])
+  }, [open, activeRow?.id, placement?.maxHeight])
 
   const requestClose = useCallback(() => {
     closedRef.current = true
@@ -355,9 +362,9 @@ export function WorkspacePicker(props: WorkspacePickerProps): ReactNode {
   }, [busy, canAdd, pickDirectory, createWorkspace, onPick, onClose])
 
   /**
-   * Shared key handling: Escape steps back, arrows move the highlight,
+   * Compact key handling: Escape closes, arrows move the highlight,
    * Enter opens the highlighted row from the search field, Tab stays inside
-   * the dialog.
+   * the popover.
    * @param event - React keyboard event.
    */
   const onKeyDown = (event: KeyEventLike): void => {
@@ -366,17 +373,16 @@ export function WorkspacePicker(props: WorkspacePickerProps): ReactNode {
     if (event.key === 'Escape') {
       event.preventDefault()
       event.stopPropagation()
-      if (expanded) setExpanded(false)
-      else requestClose()
+      requestClose()
       return
     }
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      if (visibleRows.length === 0) return
+      if (compactRows.length === 0) return
       event.preventDefault()
       const next = event.key === 'ArrowDown'
-        ? (activeIndex < 0 ? 0 : Math.min(visibleRows.length - 1, activeIndex + 1))
-        : (activeIndex < 0 ? visibleRows.length - 1 : Math.max(0, activeIndex - 1))
-      setActiveId(visibleRows[next].id)
+        ? (activeIndex < 0 ? 0 : Math.min(compactRows.length - 1, activeIndex + 1))
+        : (activeIndex < 0 ? compactRows.length - 1 : Math.max(0, activeIndex - 1))
+      setActiveId(compactRows[next].id)
       return
     }
     if (event.key === 'Enter' && event.target === inputRef.current) {
@@ -388,8 +394,7 @@ export function WorkspacePicker(props: WorkspacePickerProps): ReactNode {
     trapTab(event, panelRef.current)
   }
 
-  if (!open) return null
-  if (!expanded && placement === null) return null
+  if (!open || placement === null) return null
 
   /**
    * Render one ordered run of rows with stable option ids.
@@ -405,7 +410,7 @@ export function WorkspacePicker(props: WorkspacePickerProps): ReactNode {
     selected: selectedId === row.id,
     now,
     t,
-    compact: !expanded,
+    compact: true,
     busy,
     onChoose: choose,
     onHover: setActiveId,
@@ -417,7 +422,7 @@ export function WorkspacePicker(props: WorkspacePickerProps): ReactNode {
   } else if (pending) {
     body = h(React.Fragment, null,
       h('span', { className: 'wsp-sr-only', role: 'status' }, t('loading')),
-      h(Skeleton, { rows: expanded ? 6 : 4 }),
+      h(Skeleton, { rows: 4 }),
     )
   } else if (rows.length === 0) {
     body = h(EmptyState, {
@@ -426,20 +431,6 @@ export function WorkspacePicker(props: WorkspacePickerProps): ReactNode {
     })
   } else if (filtered.length === 0) {
     body = h(EmptyState, { title: t('empty.title'), body: t('empty.body') })
-  } else if (expanded) {
-    const showRecent = query.trim() === '' && rows.length > SHORTLIST + 1
-    const recentRows = showRecent ? filtered.slice(0, SHORTLIST) : []
-    const restRows = showRecent ? filtered.slice(SHORTLIST) : filtered
-    body = h('div', { role: 'listbox', id: listId, 'aria-label': t('list.label'), className: 'wsp-list' },
-      showRecent ? h(SectionHeader, { key: 'recent', label: t('recent'), count: recentRows.length }) : null,
-      showRecent ? renderRows(recentRows, 0) : null,
-      h(SectionHeader, {
-        key: 'rest',
-        label: showRecent ? t('others') : query.trim() === '' ? t('all') : t('results'),
-        count: restRows.length,
-      }),
-      renderRows(restRows, showRecent ? SHORTLIST : 0),
-    )
   } else {
     const searching = query.trim() !== ''
     body = h('div', { role: 'listbox', id: listId, 'aria-label': t('list.label'), className: 'wsp-list' },
@@ -465,7 +456,10 @@ export function WorkspacePicker(props: WorkspacePickerProps): ReactNode {
   const search = h(SearchField, {
     t,
     value: query,
-    onChange: setQuery,
+    onChange: value => {
+      setQuery(value)
+      onQueryChange?.(value)
+    },
     inputRef,
     listId: listRendered ? listId : undefined,
     activeOptionId: activeRow === undefined ? undefined : optionId(activeIndex),
@@ -473,23 +467,9 @@ export function WorkspacePicker(props: WorkspacePickerProps): ReactNode {
 
   const addAction = canAdd ? h(AddWorkspaceButton, { t, busy, onClick: addWorkspace })
     : h('span', { className: 'wsp-foot-note' }, t('sorted'))
-  if (expanded) {
-    return h(SwitcherDialog, {
-      title: t('dialog.title'), subtitle: t('dialog.subtitle'), panelRef, search, body,
-      busy: busy || pending, t, onClose: requestClose, onBack: () => setExpanded(false), onKeyDown,
-      status: h(React.Fragment, null, staleWarning, banner),
-      footer: h(React.Fragment, null,
-        addAction,
-        h('span', { className: 'wsp-dialog-count' },
-          query.trim() === ''
-            ? (filtered.length === 1 ? t('count.one') : t('count.other', { n: filtered.length }))
-            : t('countResults', { n: filtered.length })),
-      ),
-    })
-  }
 
   if (placement === null) return null
-  const expandable = filtered.length > compactRows.length
+  const expandable = onBrowseAll !== undefined && filtered.length > compactRows.length
   return createPortal(h(React.Fragment, null,
     h('style', null, CSS),
     h('div', {
@@ -525,7 +505,7 @@ export function WorkspacePicker(props: WorkspacePickerProps): ReactNode {
             ? h('button', {
               type: 'button',
               className: 'wsp-foot-action',
-              onClick: () => setExpanded(true),
+              onClick: () => onBrowseAll?.(query),
             },
               h(GridGlyph, { size: 14 }),
               h('span', null, query.trim() === ''

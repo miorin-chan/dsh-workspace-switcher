@@ -1,7 +1,7 @@
 import * as React from 'react'
 import type { ReactNode, RefObject } from 'react'
 import type { TranslateSeat } from './labels'
-import { ChevronLeftGlyph, CloseGlyph } from './glyphs'
+import { CloseGlyph } from './glyphs'
 import { createPortal } from './portal'
 import { CSS } from './styles'
 
@@ -39,12 +39,11 @@ interface SwitcherDialogProps {
   readonly footer: ReactNode
   readonly t: TranslateSeat
   readonly onClose: () => void
-  readonly onBack?: () => void
   readonly onKeyDown: React.KeyboardEventHandler<HTMLDivElement>
 }
 
 export function SwitcherDialog({
-  title, subtitle, panelRef, busy, search, toolbar, body, status, footer, t, onClose, onBack, onKeyDown,
+  title, subtitle, panelRef, busy, search, toolbar, body, status, footer, t, onClose, onKeyDown,
 }: SwitcherDialogProps): ReactNode {
   const titleId = React.useId()
   React.useEffect(() => {
@@ -74,10 +73,6 @@ export function SwitcherDialog({
         onKeyDown,
       },
         h('div', { className: 'wsp-dialog-head' },
-          onBack === undefined ? null : h('button', {
-            type: 'button', className: 'wsp-icon-btn wsp-back',
-            'aria-label': t('back'), title: t('back'), onClick: onBack,
-          }, h(ChevronLeftGlyph, { size: 14 })),
           h('div', { className: 'wsp-dialog-heading' },
             h('h2', { className: 'wsp-dialog-title', id: titleId }, title),
             subtitle === undefined ? null : h('p', { className: 'wsp-dialog-subtitle' }, subtitle),

@@ -424,15 +424,13 @@ test('nests registered directories, preserves ancestors in search, and omits dra
   assert.equal(currentId, 'code')
   assert.deepEqual(initialExpansion(roots, undefined, currentId), ['workspace:project', 'workspace:nested'])
   assert.deepEqual(sessions.map(row => row.id), ['code', 'loose', 'root-session'])
-  const [match] = filterTree(roots, 'fix checkout', false, 'Ungrouped')
+  const [match] = filterTree(roots, 'fix checkout', 'Ungrouped')
   assert.equal(match.branch.key, 'workspace:project')
   assert.deepEqual(match.children[0].sessions.map(session => session.id), ['code'])
-  const [content] = filterTree(roots, 'keywords', false, 'Ungrouped', [
+  const [content] = filterTree(roots, 'keywords', 'Ungrouped', [
     { sessionId: 'code', snippet: 'Found in the conversation' },
   ])
   assert.equal(content.children[0].sessions[0].snippet, 'Found in the conversation')
-  assert.deepEqual(filterTree(roots, 'fix checkout', true, 'Ungrouped'), [])
-  assert.ok(filterTree(roots, '', true, 'Ungrouped').every(result => result.branch.workspace !== undefined))
 })
 
 test('divides child workspaces from the parent\'s own sessions', () => {
@@ -445,8 +443,8 @@ test('divides child workspaces from the parent\'s own sessions', () => {
   const { roots } = buildNavigation({ items, archivedSessionIds: [] },
     { ids: list.map(([id]) => id), byId: Object.fromEntries(list) }, 'Default', 'Untitled')
   const open = new Set(['workspace:parent', 'workspace:child'])
-  const layout = (query, expanded = new Map(), choosing = false) =>
-    flattenTree(filterTree(roots, query, choosing, 'Ungrouped'), expanded, open, query !== '', 'Ungrouped')
+  const layout = (query, expanded = new Map()) =>
+    flattenTree(filterTree(roots, query, 'Ungrouped'), expanded, open, query !== '', 'Ungrouped')
       .map(row => row.kind === 'branch' ? row.key : `${row.session.id}${row.followsBranches ? ' |' : ''}`)
 
   // Only the first of the parent's own sessions follows the child block; the child's sessions stand alone.
@@ -456,9 +454,8 @@ test('divides child workspaces from the parent\'s own sessions', () => {
     ['workspace:parent', 'workspace:child', 'release |', 'triage'])
   // A search that keeps both blocks keeps the divider.
   assert.deepEqual(layout('project'), ['workspace:parent', 'workspace:child', 'build', 'release |', 'triage'])
-  // Rejected: a search that leaves no child branch, and the picker mode that lists no sessions.
+  // Rejected: a search that leaves no child branch.
   assert.deepEqual(layout('release'), ['workspace:parent', 'release'])
-  assert.deepEqual(layout('', new Map(), true), ['workspace:parent', 'workspace:child'])
 })
 
 test('workspace list keeps all real workspace rows at the root', () => {
@@ -605,7 +602,7 @@ for (const first of ['body', 'history']) {
     }])
     assert.deepEqual(searchSessions(sessions, query, updates[0].hits).map(row => row.id),
       first === 'body' ? ['loose', 'code'] : ['code'])
-    const firstTree = flattenTree(filterTree(roots, query, false, 'Ungrouped', updates[0].hits), new Map(), new Set(), true, 'Ungrouped')
+    const firstTree = flattenTree(filterTree(roots, query, 'Ungrouped', updates[0].hits), new Map(), new Set(), true, 'Ungrouped')
     assert.ok(firstTree.some(row => row.key === 'session:code'))
     assert.equal(firstTree.some(row => row.key === 'session:loose'), first === 'body')
 
@@ -620,25 +617,23 @@ for (const first of ['body', 'history']) {
       ...sessions.find(row => row.id === 'code'), title: 'Fix checkout', snippet: snippets.code,
     })
     assert.equal(results.find(row => row.id === 'loose').snippet, snippets.loose)
-    const rows = flattenTree(filterTree(roots, query, false, 'Ungrouped', merged.hits), new Map(), new Set(), true, 'Ungrouped')
+    const rows = flattenTree(filterTree(roots, query, 'Ungrouped', merged.hits), new Map(), new Set(), true, 'Ungrouped')
     assert.deepEqual(rows.map(row => row.key), [
       'workspace:project', 'workspace:nested', 'session:code', 'ungrouped', 'session:loose',
     ])
     assert.equal(rows[2].session.snippet, snippets.code)
-    assert.deepEqual(filterTree(roots, query, true, 'Ungrouped', merged.hits), [])
     const archivedOnly = navigationFixture('workspace-tree', { orderBy: 'updated', archiveFilter: 'only-archived', orders: {} })
-    assert.deepEqual(filterTree(archivedOnly.roots, query, false, 'Ungrouped', merged.hits)[0].children[0].sessions
+    assert.deepEqual(filterTree(archivedOnly.roots, query, 'Ungrouped', merged.hits)[0].children[0].sessions
       .map(({ id, snippet }) => [id, snippet]), [['archived', archivedTitle]])
   })
 }
 
-test('chooser-only and invalid input do not produce a remote query', () => {
-  assert.equal(remoteSearchQuery('  valid search  ', false), 'valid search')
-  assert.equal(remoteSearchQuery('foo\0bar', false), 'foobar')
-  assert.equal(remoteSearchQuery('valid search', true), '')
-  assert.equal(remoteSearchQuery(' \0 ', false), '')
-  assert.equal(remoteSearchQuery('a'.repeat(501), false), '')
-  assert.equal(remoteSearchQuery('a'.repeat(500), false).length, 500)
+test('invalid input does not produce a remote query', () => {
+  assert.equal(remoteSearchQuery('  valid search  '), 'valid search')
+  assert.equal(remoteSearchQuery('foo\0bar'), 'foobar')
+  assert.equal(remoteSearchQuery(' \0 '), '')
+  assert.equal(remoteSearchQuery('a'.repeat(501)), '')
+  assert.equal(remoteSearchQuery('a'.repeat(500)).length, 500)
 })
 
 for (const historyFirst of ['pending', 'empty', 'ready', 'unavailable']) {

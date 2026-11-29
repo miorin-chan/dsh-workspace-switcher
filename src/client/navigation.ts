@@ -8,13 +8,14 @@ import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/c
 import type { ContextMenuTarget, ContextMenuTriggerProps } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { PropsLocale, PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { WorkspaceId, WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
+import { ChooserDialog } from './chooser'
 import { ErrorBanner, SearchField, Skeleton } from './components'
 import { SwitcherDialog, trapTab } from './dialog'
-import { CheckGlyph, DisclosureGlyph, FolderGlyph, OpenFolderGlyph } from './glyphs'
+import { DisclosureGlyph, FolderGlyph, OpenFolderGlyph } from './glyphs'
 import { GroupingMenu } from './grouping-menu'
 import { FLAT, WORKSPACES, WORKSPACE_TREE, isGrouping, type GroupBy, type createGroupingPreferences } from './grouping'
 import type { TranslateSeat } from './labels'
-import { filterRows, relativeTime, shortenPath } from './model'
+import { relativeTime, shortenPath } from './model'
 import {
   buildNavigation, filterTree, flattenTree, initialExpansion, mainSessionId, searchSessions, stepNavigationIndex,
   type BranchRow, type NavigationCatalog, type NavigationRow, type SessionId, type SessionResult,
@@ -25,7 +26,7 @@ import { SessionQuickActions, type RunSessionAction, type SessionActionAccess } 
 import { sessionStatuses, type SessionStatusSnapshot } from './session-presentation'
 import type { createSwitcherControls, SwitcherMode } from './shortcuts'
 import { useTitleMarquee } from './title-marquee'
-import type { SnapshotHook } from './view'
+import type { SessionCatalog, SnapshotHook } from './view'
 import { FLAT_ORDER, createViewPreferences, isArchiveFilter, isOrderBy, moveSession, type ArchiveFilter } from './view-preferences'
 
 const h = React.createElement
@@ -75,24 +76,36 @@ export function SwitcherOverlay(props: OverlayProps): ReactNode {
     })
   }, [recent, current, catalog, archived])
   if (mode === null) return null
+  const hero = mode === 'workspaces' && showConversation ? controls.hero() : undefined
+  if (hero !== undefined) {
+    return h(ChooserDialog, {
+      key: 'chooser',
+      initialQuery: controls.chooserQuery(),
+      selectedId: hero.selectedId,
+      t: props.t,
+      useWorkspaces,
+      useSessions: useSessions as unknown as SnapshotHook<SessionCatalog>,
+      canAdd: hero.canAdd && props.addWorkspace !== undefined,
+      addWorkspace: props.addWorkspace,
+      onPick: controls.pickWorkspace,
+      onClose: controls.close,
+    })
+  }
   return h(NavigationDialog, { ...props, key: mode, mode })
 }
 
-function NavigationDialog({ mode, controls, groupingPreferences, viewPreferences, t, useWorkspaces, useSessions, usePanelInfo,
+function NavigationDialog({ mode, controls, groupingPreferences, viewPreferences, t, useWorkspaces, useSessions,
   useContextMenu, renderFactorySlot, useRemoteAccess, useSessionAccess, useSessionStatus, useRowMenuTarget, useWorkspaceAccess,
   workspaceLabel, searchBody, searchHistory, openSession, startSession, addWorkspace, runSessionAction,
 }: OverlayProps & { mode: SwitcherMode }): ReactNode {
   const workspaces = useWorkspaces(state => state)
   const sessions = useSessions(state => state)
   const statuses = useSessionStatus(state => state)
-  const showMain = usePanelInfo(state => state.activePanelId === null)
   const { getTriggerProps } = useContextMenu()
   const openMenuTarget = useRowMenuTarget(value => value)
   const canAdd = useRemoteAccess('workspace/create')
-  const hero = mode === 'workspaces' && showMain ? controls.hero() : undefined
-  const choosing = hero !== undefined
   const [groupId, setGroupId] = useState(() => groupingPreferences.initial(mode))
-  const groupBy = choosing && groupId === FLAT ? WORKSPACE_TREE : groupId
+  const groupBy = groupId
   const tree = groupBy !== FLAT
   const [view, setView] = useState(viewPreferences.get)
   const changeView = useCallback((next: typeof view) => {
@@ -100,11 +113,11 @@ function NavigationDialog({ mode, controls, groupingPreferences, viewPreferences
     viewPreferences.set(next)
   }, [viewPreferences])
   const { roots, sessions: sessionRows, currentId, orders } = useMemo(
-    () => buildNavigation(workspaces, sessions, t('defaultName'), t('untitledSession'), groupBy, choosing ? undefined : view),
-    [workspaces, sessions, t, groupBy, choosing, view],
+    () => buildNavigation(workspaces, sessions, t('defaultName'), t('untitledSession'), groupBy, view),
+    [workspaces, sessions, t, groupBy, view],
   )
   const choices = [
-    ...(!choosing ? [{ id: FLAT, label: t('group.flat') }] : []),
+    { id: FLAT, label: t('group.flat') },
     { id: WORKSPACES, label: t('list.label') },
     { id: WORKSPACE_TREE, label: t('workspaceTree') },
   ]
@@ -124,40 +137,31 @@ function NavigationDialog({ mode, controls, groupingPreferences, viewPreferences
   const activeNewSessionButton = useRef<HTMLButtonElement>(null)
   const listId = useId()
   const trimmed = query.trim()
-  const remote = useRemoteSearch(remoteSearchQuery(trimmed, choosing), view.archiveFilter, searchBody, searchHistory)
-  const workspaceToReveal = addedWorkspaceId ?? hero?.selectedId
-  const autoExpanded = useMemo(() => new Set(initialExpansion(roots, workspaceToReveal,
-    workspaceToReveal === undefined ? currentId : undefined)), [roots, workspaceToReveal, currentId])
-  const currentBranches = useMemo(() => new Set(initialExpansion(roots, hero?.selectedId, currentId)),
-    [roots, hero?.selectedId, currentId])
+  const remote = useRemoteSearch(remoteSearchQuery(trimmed), view.archiveFilter, searchBody, searchHistory)
+  const autoExpanded = useMemo(() => new Set(initialExpansion(roots, addedWorkspaceId,
+    addedWorkspaceId === undefined ? currentId : undefined)), [roots, addedWorkspaceId, currentId])
+  const currentBranches = useMemo(() => new Set(initialExpansion(roots, undefined, currentId)), [roots, currentId])
   const ungrouped = t('ungrouped')
   const rows = useMemo<NavigationRow[]>(() => {
     if (tree) {
-      const matches = filterTree(roots, trimmed, choosing, ungrouped, remote.hits)
+      const matches = filterTree(roots, trimmed, ungrouped, remote.hits)
       return flattenTree(matches, expanded, autoExpanded, trimmed !== '', ungrouped)
     }
     return searchSessions(sessionRows, trimmed, remote.hits).map(session => ({
       kind: 'session', key: `session:${session.id}`, depth: 0, session, followsBranches: false,
     }))
-  }, [tree, roots, trimmed, choosing, ungrouped, remote.hits, expanded, autoExpanded, sessionRows])
+  }, [tree, roots, trimmed, ungrouped, remote.hits, expanded, autoExpanded, sessionRows])
   const indices = useMemo(() => new Map(rows.map((row, i) => [row.key, i])), [rows])
   const activeIndex = activeKey === undefined ? -1 : indices.get(activeKey) ?? -1
-  const selectedWorkspaceId = hero?.selectedId
-  const selectedIndex = useMemo(() => rows.findIndex(row => row.kind === 'branch'
-    ? selectedWorkspaceId !== undefined && row.match.branch.workspace?.id === selectedWorkspaceId
-    : row.session.id === currentId), [rows, selectedWorkspaceId, currentId])
-  const firstChoice = useMemo(() => choosing && trimmed !== '' ? rows.findIndex(row => {
-    const workspace = row.kind === 'branch' ? row.match.branch.workspace : undefined
-    return workspace !== undefined && filterRows([workspace], trimmed).length > 0
-  }) : 0, [choosing, trimmed, rows])
-  const index = activeIndex >= 0 ? activeIndex : trimmed !== '' && rows.length > 0 ? Math.max(firstChoice, 0) : -1
+  const selectedIndex = useMemo(() => rows.findIndex(row => row.kind === 'session' && row.session.id === currentId),
+    [rows, currentId])
+  const index = activeIndex >= 0 ? activeIndex : trimmed !== '' && rows.length > 0 ? 0 : -1
   const active = rows[index]
   const optionId = useCallback((i: number) => `${listId}-${i}`, [listId])
-  const title = choosing ? t('dialog.title')
-    : tree ? choices.find(choice => choice.id === groupBy)?.label ?? t('workspaceTree') : t('sessionSearch')
+  const title = tree ? choices.find(choice => choice.id === groupBy)?.label ?? t('workspaceTree') : t('sessionSearch')
   const pending = rows.length === 0 && !remote.timedOut && (remote.pending
     || (workspaces.phase !== 'ready' && workspaces.state !== 'error')
-    || (!choosing && sessions.phase !== 'ready'))
+    || sessions.phase !== 'ready')
 
   React.useLayoutEffect(() => {
     const abort = new AbortController()
@@ -208,14 +212,11 @@ function NavigationDialog({ mode, controls, groupingPreferences, viewPreferences
       } catch (reason) {
         setError({ label: t('openFailed'), message: errorMessage(reason) })
       }
-    } else if (choosing && row.match.branch.workspace !== undefined) {
-      controls.pickWorkspace(row.match.branch.workspace.id)
-      controls.close()
     } else {
       setActiveKey(row.key)
       toggle(row)
     }
-  }, [choosing, controls, openSession, t, toggle])
+  }, [controls, openSession, t, toggle])
   const startWorkspaceSession = useCallback((id: WorkspaceId) => {
     if (pendingWrite.current) return
     startSession(id)
@@ -231,11 +232,6 @@ function NavigationDialog({ mode, controls, groupingPreferences, viewPreferences
       if (signal === undefined) return
       const id = await addWorkspace(signal)
       if (!mounted.current || id === undefined) return
-      if (choosing && controls.hero() !== undefined) {
-        controls.pickWorkspace(id)
-        controls.close()
-        return
-      }
       changeQuery('')
       if (!tree) setGroupId(groupingPreferences.initial('workspaces'))
       setAddedWorkspaceId(id)
@@ -337,7 +333,7 @@ function NavigationDialog({ mode, controls, groupingPreferences, viewPreferences
   const empty = pending ? h(Skeleton, { rows: 5 })
     : h('div', { className: 'wsp-empty', role: 'status' }, t(remote.timedOut ? 'searchTimedOut'
       : catalogError ? 'listUnavailable' : trimmed !== '' ? 'noMatches'
-        : tree && (choosing || view.archiveFilter !== 'only-archived') ? 'empty.noWorkspacesTitle' : 'noSessions'))
+        : tree && view.archiveFilter !== 'only-archived' ? 'empty.noWorkspacesTitle' : 'noSessions'))
 
   // Reuse the exact React elements for unaffected rows so cursor movement never rebuilds their
   // status or action controls, and React can skip rendering those rows entirely.
@@ -351,18 +347,18 @@ function NavigationDialog({ mode, controls, groupingPreferences, viewPreferences
     const options = rows.map((row, i) => {
       const id = optionId(i)
       const groupId = children.has(row.key) ? `${id}-children` : undefined
-      const target = busy || choosing ? undefined : rowMenuTarget(row, sessions.byId)
+      const target = busy ? undefined : rowMenuTarget(row, sessions.byId)
       const workspace = row.kind === 'branch' ? row.match.branch.workspace : undefined
-      const newSessionAction = mode === 'workspaces' && !busy && !choosing && workspace !== undefined
+      const newSessionAction = mode === 'workspaces' && !busy && workspace !== undefined
         ? h(WorkspaceNewSessionAction, {
           workspaceId: workspace.id, name: workspace.title, rowId: id, t: workspaceLabel,
           buttonRef: undefined,
           useWorkspaceAccess, onStart: startWorkspaceSession,
         }) : undefined
       const option = h(ResultRow, {
-        key: row.key, row, id, groupId, t, now, choosing, active: false,
+        key: row.key, row, id, groupId, t, now, active: false,
         selected: i === selectedIndex,
-        currentBranch: !choosing && currentBranches.has(row.key),
+        currentBranch: currentBranches.has(row.key),
         statuses: row.kind === 'session' ? sessionStatuses(row.session, sessions, statuses, workspaceLabel) : undefined,
         pinnedLabel: workspaceLabel('row.pinned'),
         menuTrigger: getTriggerProps(target, { tabIndex: -1 }),
@@ -408,12 +404,11 @@ function NavigationDialog({ mode, controls, groupingPreferences, viewPreferences
           onDragEnd: clearDrag,
         } } : {}),
         tree, busy, onChoose: () => choose(row), onFocus: () => setActiveKey(row.key),
-        onToggle: row.kind === 'branch' ? () => { setActiveKey(row.key); toggle(row) } : undefined,
       })
       return { row, option, groupId, newSessionAction }
     })
     return { children, options }
-  }, [rows, optionId, busy, choosing, sessions, mode, workspaceLabel, useWorkspaceAccess, startWorkspaceSession,
+  }, [rows, optionId, busy, sessions, mode, workspaceLabel, useWorkspaceAccess, startWorkspaceSession,
     t, now, selectedIndex, currentBranches, statuses, getTriggerProps, openMenuTarget, useSessionAccess,
     runSessionAction, renderFactorySlot, reorderable, canDrop, reorder, clearDrag, tree, choose, toggle])
 
@@ -443,13 +438,12 @@ function NavigationDialog({ mode, controls, groupingPreferences, viewPreferences
 
   return h(SwitcherDialog, {
     title, panelRef, busy: busy || pending, t, onClose: controls.close, onKeyDown,
-    ...(choosing ? { subtitle: t('dialog.subtitle') } : {}),
     search: h(SearchField, {
       t, value: query, onChange: changeQuery, inputRef, tree,
-      label: t(tree ? choosing ? 'search.label' : 'searchWorkspaceTree' : 'sessionSearch'),
+      label: t(tree ? 'searchWorkspaceTree' : 'sessionSearch'),
       listId: rows.length === 0 ? undefined : listId,
       activeOptionId,
-      onKeyDown: busy || choosing || active === undefined ? undefined : getTriggerProps(rowMenuTarget(active, sessions.byId)).onKeyDown,
+      onKeyDown: busy || active === undefined ? undefined : getTriggerProps(rowMenuTarget(active, sessions.byId)).onKeyDown,
     }),
     body: rows.length === 0 ? empty : h('div', {
       className: 'wsp-list wsp-navigation-list', 'data-mode': mode,
@@ -473,7 +467,7 @@ function NavigationDialog({ mode, controls, groupingPreferences, viewPreferences
             setActiveKey(undefined)
             groupingPreferences.remember(id)
           },
-        }, ...(!choosing ? [{
+        }, {
           heading: t('order.heading'), selected: view.orderBy,
           choices: [{ id: 'manual', label: t('order.manual') }, { id: 'updated', label: t('order.updated') }],
           onSelect: (id: string) => {
@@ -492,7 +486,7 @@ function NavigationDialog({ mode, controls, groupingPreferences, viewPreferences
             setActiveKey(undefined)
             changeView({ ...view, archiveFilter: id })
           },
-        }] : [])],
+        }],
       }),
       canAdd && addWorkspace !== undefined ? h('button', {
         type: 'button', className: 'wsp-icon-btn wsp-tool-button',
@@ -573,15 +567,15 @@ function WorkspaceNewSessionAction({ workspaceId, name, rowId, t, buttonRef, use
   })
 }
 
-function ResultRow({ row, id, groupId, t, now, choosing, active, selected, currentBranch,
-  statuses, pinnedLabel, tree, busy, dropTarget, drag, menuTrigger, menuOpen, rowMenu, quickActions, onChoose, onFocus, onToggle,
+function ResultRow({ row, id, groupId, t, now, active, selected, currentBranch,
+  statuses, pinnedLabel, tree, busy, dropTarget, drag, menuTrigger, menuOpen, rowMenu, quickActions, onChoose, onFocus,
 }: {
   row: NavigationRow; id: string; groupId: string | undefined; t: TranslateSeat; now: number;
-  choosing: boolean; active: boolean; selected: boolean; currentBranch: boolean; tree: boolean; busy: boolean;
+  active: boolean; selected: boolean; currentBranch: boolean; tree: boolean; busy: boolean;
   statuses: ReturnType<typeof sessionStatuses> | undefined; pinnedLabel: string;
   drag?: React.HTMLAttributes<HTMLButtonElement>; dropTarget: DropHalf | undefined;
   menuTrigger: ContextMenuTriggerProps; menuOpen: boolean; rowMenu: ReactNode; quickActions: ReactNode;
-  onChoose: () => void; onFocus: () => void; onToggle?: (() => void) | undefined
+  onChoose: () => void; onFocus: () => void
 }): ReactNode {
   const rowRef = useRef<HTMLDivElement>(null)
   const titleRef = useRef<HTMLSpanElement>(null)
@@ -595,7 +589,6 @@ function ResultRow({ row, id, groupId, t, now, choosing, active, selected, curre
   const workspace = branch?.match.branch.workspace
   const title = branch?.title ?? session?.title
   const path = workspace?.path ?? session?.path
-  const splitDisclosure = choosing && workspace !== undefined && branch?.expandable === true
   const hasSearchMeta = Boolean(session?.snippet || (!tree && (session?.workspace || session?.path)))
   const status = statuses?.[0]
   const statusTitle = statuses?.map(item => item.label).join(' · ')
@@ -617,10 +610,10 @@ function ResultRow({ row, id, groupId, t, now, choosing, active, selected, curre
         : h('span', { role: 'img', 'aria-label': statusTitle, title: statusTitle }, h(StateDot, { state: status.state, size: 12 })))
       : h('span', {
         className: 'wsp-row-icon wsp-tree-icon', 'data-current': currentBranch || undefined,
-        'data-swap': branch.expandable && !splitDisclosure || undefined, 'data-expanded': branch.expanded,
+        'data-swap': branch.expandable || undefined, 'data-expanded': branch.expanded,
       },
         h(branch.expanded ? OpenFolderGlyph : FolderGlyph, { className: 'wsp-tree-folder' }),
-        branch.expandable && !splitDisclosure ? h(DisclosureGlyph, { className: 'wsp-tree-arrow' }) : null,
+        branch.expandable ? h(DisclosureGlyph, { className: 'wsp-tree-arrow' }) : null,
       ),
     h('span', { className: 'wsp-row-text' },
       workspace?.showPath ? h('span', { className: 'wsp-row-line' },
@@ -642,9 +635,8 @@ function ResultRow({ row, id, groupId, t, now, choosing, active, selected, curre
       session.pinned && !session.archived ? h('span', { className: 'wsp-row-icon wsp-row-pin-indicator', role: 'img',
         title: pinnedLabel, 'aria-label': pinnedLabel }, h(IconPinFillRegular, { size: 12 })) : null,
     ),
-    choosing && selected ? h('span', { className: 'wsp-row-check', 'aria-hidden': true }, h(CheckGlyph, { size: 14 })) : null,
   )
-  if (!splitDisclosure) return rowMenu === undefined && quickActions === undefined ? option : h('div', {
+  return rowMenu === undefined && quickActions === undefined ? option : h('div', {
     className: 'wsp-tree-option wsp-menu-row', role: 'presentation', 'data-menu-open': menuOpen || undefined,
     ref: rowRef,
     onPointerEnter: session === undefined ? undefined : marquee.enter,
@@ -652,16 +644,6 @@ function ResultRow({ row, id, groupId, t, now, choosing, active, selected, curre
     'data-collapsed-workspace': workspace !== undefined && branch?.expandable && !branch.expanded || undefined,
     onFocus,
   }, option, h('span', { className: 'wsp-row-actions' }, rowMenu, quickActions))
-  const action = t(branch.expanded ? 'collapseBranch' : 'expandBranch')
-  return h('div', { className: 'wsp-tree-option', role: 'presentation' },
-    option,
-    h('button', {
-      type: 'button', className: 'wsp-icon-btn wsp-tree-disclosure', tabIndex: -1,
-      'aria-label': `${action} ${title}`, 'aria-expanded': branch.expanded,
-      'data-expanded': branch.expanded, disabled: busy,
-      onClick: () => { onToggle?.(); document.getElementById(id)?.focus({ preventScroll: true }) },
-    }, h(DisclosureGlyph, { className: 'wsp-tree-arrow' })),
-  )
 }
 
 function errorMessage(error: unknown): string {
