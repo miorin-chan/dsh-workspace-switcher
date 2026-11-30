@@ -16,7 +16,7 @@ import { GroupingMenu } from './grouping-menu'
 import { FLAT, WORKSPACES, WORKSPACE_TREE, isGrouping, type GroupBy, type createGroupingPreferences } from './grouping'
 import type { TranslateSeat } from './labels'
 import { relativeTime, shortenPath } from './model'
-import { BrowserRowFrame, menuOpenFor, rowMenuButton, workspaceMenuTarget } from './row-interaction'
+import { workspaceMenuTarget } from './row-interaction'
 import {
   buildNavigation, filterTree, flattenTree, initialExpansion, mainSessionId, searchSessions, stepNavigationIndex,
   type BranchRow, type NavigationCatalog, type NavigationRow, type SessionId, type SessionResult,
@@ -89,9 +89,6 @@ export function SwitcherOverlay(props: OverlayProps): ReactNode {
       canAdd: hero.canAdd && props.addWorkspace !== undefined,
       addWorkspace: props.addWorkspace,
       useContextMenu: props.useContextMenu,
-      renderFactorySlot: props.renderFactorySlot,
-      useRowMenuTarget: props.useRowMenuTarget,
-      workspaceLabel: props.workspaceLabel,
       onPick: controls.pickWorkspace,
       onClose: controls.close,
     })
@@ -367,15 +364,19 @@ function NavigationDialog({ mode, controls, groupingPreferences, viewPreferences
         statuses: row.kind === 'session' ? sessionStatuses(row.session, sessions, statuses, workspaceLabel) : undefined,
         pinnedLabel: workspaceLabel('row.pinned'),
         menuTrigger: getTriggerProps(target, { tabIndex: -1 }),
-        menuOpen: menuOpenFor(openMenuTarget, target),
+        menuOpen: target?.kind === 'session' && openMenuTarget?.kind === 'session'
+          ? target.value.sessionId === openMenuTarget.value.sessionId
+          : target?.kind === 'workspace' && openMenuTarget?.kind === 'workspace'
+            && target.value.workspaceId === openMenuTarget.value.workspaceId,
         quickActions: target?.kind === 'session' && row.kind === 'session' ? h(SessionQuickActions, {
           target, archived: row.session.archived, pinned: row.session.pinned,
           useSessionAccess, t: workspaceLabel, runSessionAction,
         }) : newSessionAction,
-        rowMenu: rowMenuButton(renderFactorySlot, target,
-          workspaceLabel(target?.kind === 'session' ? 'actions.session.aria' : 'actions.workspace.aria',
+        rowMenu: target === undefined ? undefined : renderFactorySlot('contextMenu.button', {
+          target, className: 'wsp-row-action wsp-row-menu',
+          label: workspaceLabel(target.kind === 'session' ? 'actions.session.aria' : 'actions.workspace.aria',
             { name: row.kind === 'session' ? row.session.title : row.title }),
-          'wsp-row-action wsp-row-menu'),
+        }),
         dropTarget: undefined,
         ...(reorderable && row.kind === 'session' && !row.session.archived ? { drag: {
           draggable: true,
@@ -637,18 +638,14 @@ function ResultRow({ row, id, groupId, t, now, active, selected, currentBranch,
         title: pinnedLabel, 'aria-label': pinnedLabel }, h(IconPinFillRegular, { size: 12 })) : null,
     ),
   )
-  return h(BrowserRowFrame, {
-    className: 'wsp-tree-option wsp-menu-row',
-    menuOpen,
-    rowMenu,
-    quickActions,
-    rowRef,
-    onFocus,
+  return rowMenu === undefined && quickActions === undefined ? option : h('div', {
+    className: 'wsp-tree-option wsp-menu-row', role: 'presentation', 'data-menu-open': menuOpen || undefined,
+    ref: rowRef,
     onPointerEnter: session === undefined ? undefined : marquee.enter,
     onPointerLeave: session === undefined ? undefined : () => { if (!menuOpen) marquee.leave() },
-    dataCollapsedWorkspace: (workspace !== undefined && branch?.expandable && !branch.expanded) || undefined,
-    children: option,
-  })
+    'data-collapsed-workspace': workspace !== undefined && branch?.expandable && !branch.expanded || undefined,
+    onFocus,
+  }, option, h('span', { className: 'wsp-row-actions' }, rowMenu, quickActions))
 }
 
 function errorMessage(error: unknown): string {

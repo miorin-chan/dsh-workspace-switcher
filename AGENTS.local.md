@@ -55,7 +55,7 @@ Node.js 22.18 or newer runs the `.test.mts` files directly.
   - `index.ts` registers the locale dictionaries and shadows the shipped hero picker.
   - `remote.ts` wraps the DSH services and builds the hero slot's inject face.
   - `view.ts` renders the compact hero picker; `chooser.ts` renders the switcher's full workspace chooser;
-    `row-interaction.ts` holds the workspace row menu/frame shared with the tree;
+    `row-interaction.ts` holds the workspace menu target shared with the tree;
     `components.ts` and `glyphs.ts` hold their pieces.
   - `model.ts` is the pure row, recency, and filter model; `labels.ts` and `styles.ts` hold the runtime copy
     and the component stylesheet.

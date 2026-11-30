@@ -15,7 +15,8 @@ Search and switch sessions, browse the workspace tree, or choose a folder for a 
 - **Ctrl+Tab** jumps between recent sessions in the current window (default on macOS and Windows Desktop;
   configurable in **Settings → Shortcuts**).
 - Use **View options** in the workspace tree to change grouping, order, or archive filter.
-  In the tree and the chooser, press `Shift+F10`, click `…`, or right-click a row for DSH actions;
+  In the tree, press `Shift+F10`, click `…`, or right-click a row for DSH actions;
+  in the chooser, press `Shift+F10` or right-click a row.
   **Add workspace** uses the local Host picker.
 
 Requires DeepSeek Harness `0.2.2-rc.3` or newer.

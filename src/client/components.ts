@@ -6,12 +6,13 @@
 import type { ReactNode, RefObject } from 'react'
 import * as React from 'react'
 
+import type { ContextMenuTriggerProps } from '@deepseek-ai/dsh-client-ui-context-menu/client'
+
 import {
   CheckGlyph, CloseGlyph, FolderGlyph, PlusGlyph, SearchGlyph,
 } from './glyphs'
 import type { TranslateSeat } from './labels'
 import { relativeTime, shortenPath, type WorkspaceRow } from './model'
-import { BrowserRowFrame, type RowMenu } from './row-interaction'
 
 const h = React.createElement
 
@@ -102,8 +103,8 @@ export interface WorkspaceRowProps {
   readonly compact: boolean
   /** An adoption is in flight; rows keep their shape but cannot choose. */
   readonly busy: boolean
-  /** Browser-row menu wiring; absent in the compact menu. */
-  readonly menu?: RowMenu | undefined
+  /** Right-click / Shift+F10 binding; absent in the compact menu. */
+  readonly menuTrigger?: ContextMenuTriggerProps | undefined
   /** Chooser: move the active row and hand focus back to the search box. */
   readonly onFocusRow?: (() => void) | undefined
   readonly onChoose: (row: WorkspaceRow) => void
@@ -116,10 +117,10 @@ export interface WorkspaceRowProps {
  * @returns the row element.
  */
 export function WorkspaceRowButton({
-  row, id, active, selected, now, t, compact, busy, menu, onFocusRow, onChoose, onHover,
+  row, id, active, selected, now, t, compact, busy, menuTrigger, onFocusRow, onChoose, onHover,
 }: WorkspaceRowProps): ReactNode {
   const option = h('button', {
-    ...menu?.trigger,
+    ...menuTrigger,
     type: 'button',
     role: 'option',
     id,
@@ -143,7 +144,6 @@ export function WorkspaceRowButton({
       )
       : h('span', { className: 'wsp-row-text' },
         h('span', { className: 'wsp-row-title' }, row.title),
-        row.path === '' ? null : h('span', { className: 'wsp-row-path' }, row.path),
       ),
     h('span', { className: 'wsp-row-meta' },
       h('span', { className: 'wsp-row-time' }, relativeTime(row.latest, now, t)),
@@ -155,12 +155,7 @@ export function WorkspaceRowButton({
     h('span', { className: 'wsp-row-check', 'aria-hidden': 'true' },
       selected ? h(CheckGlyph, { size: 14 }) : null),
   )
-  return menu === undefined ? option : h(BrowserRowFrame, {
-    className: 'wsp-chooser-row',
-    menuOpen: menu.open,
-    rowMenu: menu.button,
-    children: option,
-  })
+  return option
 }
 
 /** Section heading inside the list. */

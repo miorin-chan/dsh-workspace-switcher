@@ -353,25 +353,6 @@ export const CSS = `
   .wsp-navigation-row:hover .wsp-tree-icon[data-swap='true'] > .wsp-tree-folder { display: none; }
   .wsp-navigation-row:hover .wsp-tree-icon[data-swap='true'] > .wsp-tree-arrow { display: block; }
 }
-/* Chooser rows share the tree's menu interaction on their browser-row content. */
-.wsp-chooser-row { position: relative; }
-.wsp-chooser-row > .wsp-row { padding-inline-end: 8px; }
-.wsp-chooser-row:has(.wsp-row-action) > .wsp-row { padding-inline-end: 36px; }
-.wsp-chooser-row > .wsp-row-actions {
-  position: absolute; inset-inline-end: 8px; inset-block-start: 50%; transform: translateY(-50%);
-  display: inline-flex; align-items: center;
-}
-@media (hover: hover) {
-  .wsp-chooser-row > .wsp-row-actions { opacity: 0; pointer-events: none; }
-  .wsp-chooser-row:hover > .wsp-row-actions,
-  .wsp-chooser-row:has(.wsp-row-action:focus-visible) > .wsp-row-actions {
-    opacity: 1; pointer-events: auto;
-  }
-}
-@media (hover: none) {
-  .wsp-chooser-row > .wsp-row-actions { opacity: 1; pointer-events: auto; }
-}
-
 /* Adapted from Rows.module.css in DSH 0.2.2-rc.5. Copyright (c) 2026 DeepSeek, MIT. */
 .wsp-menu-row { position: relative; }
 .wsp-row-resting { flex: none; display: inline-flex; align-items: center; gap: 6px; }
