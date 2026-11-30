@@ -143,7 +143,10 @@ export function WorkspaceRowButton({
         row.showPath ? h('span', { className: 'wsp-row-suffix' }, shortenPath(row.path)) : null,
       )
       : h('span', { className: 'wsp-row-text' },
-        h('span', { className: 'wsp-row-title' }, row.title),
+        h('span', { className: 'wsp-row-title-line' },
+          h('span', { className: 'wsp-row-title' }, row.title),
+          selected ? h('span', { className: 'wsp-row-check', 'aria-hidden': 'true' }, h(CheckGlyph, { size: 14 })) : null,
+        ),
       ),
     h('span', { className: 'wsp-row-meta' },
       h('span', { className: 'wsp-row-time' }, relativeTime(row.latest, now, t)),
@@ -152,8 +155,10 @@ export function WorkspaceRowButton({
         : h('span', { className: 'wsp-row-count' },
           t(row.count === 1 ? 'sessions.one' : 'sessions.other', { n: row.count })),
     ),
-    h('span', { className: 'wsp-row-check', 'aria-hidden': 'true' },
-      selected ? h(CheckGlyph, { size: 14 }) : null),
+    compact
+      ? h('span', { className: 'wsp-row-check', 'aria-hidden': 'true' },
+        selected ? h(CheckGlyph, { size: 14 }) : null)
+      : null,
   )
   return option
 }

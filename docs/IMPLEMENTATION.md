@@ -35,7 +35,7 @@
   树保留自己的行内动作 wrapper、`contextMenu.button` 省略号和悬停快捷操作；chooser 只绑定 `getTriggerProps`。
 - chooser 是 combobox：右键或 `Shift+F10` 打开菜单时，行的 focus 事件把该行设为 active 并把焦点送回搜索框；
   菜单关闭后焦点回到搜索框。
-  行内不显示路径，行尾没有省略号；删除工作区后重新计算 active，不把焦点落到 body。
+  行内不显示路径，行尾没有省略号，选中勾紧随标题；删除工作区后重新计算 active，不把焦点落到 body。
 - 紧凑层保留菜单语义：`WorkspaceRowButton` 不接行菜单；原生 hero 的 `Menu` 同样没有右键。
   紧凑层的自绘边界是搜索、相对时间和会话数，原生 `Menu` 无法容纳搜索框。
 

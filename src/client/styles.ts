@@ -102,6 +102,10 @@ export const CSS = `
  * second line. It stays quiet at 11/16 so the title keeps priority. */
 .wsp-row-line { display: flex; align-items: baseline; gap: 4px; min-width: 0; flex: 1; }
 .wsp-row-line .wsp-row-title { flex: 0 1 auto; min-width: 0; }
+/* The chooser groups the check with the name it marks; the compact menu keeps
+ * its trailing check. */
+.wsp-row-title-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.wsp-row-title-line .wsp-row-title { flex: 0 1 auto; min-width: 0; }
 .wsp-row-suffix {
   flex: none; max-width: 70%;
   font-size: 11px; line-height: 16px; color: var(--dsw-alias-label-tertiary);
