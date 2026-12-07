@@ -1,5 +1,5 @@
 import * as React from 'react'
-import type { ReactNode, RefObject } from 'react'
+import type { ReactNode, Ref } from 'react'
 import type { TranslateSeat } from './labels'
 import { CloseGlyph } from './glyphs'
 import { createPortal } from './portal'
@@ -30,7 +30,7 @@ export function trapTab(event: { key: string; shiftKey: boolean; preventDefault(
 interface SwitcherDialogProps {
   readonly title: string
   readonly subtitle?: string
-  readonly panelRef: RefObject<HTMLDivElement>
+  readonly panelRef: Ref<HTMLDivElement>
   readonly busy: boolean
   readonly search: ReactNode
   readonly toolbar?: ReactNode

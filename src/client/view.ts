@@ -114,7 +114,7 @@ export function placeWorkspacePopover(
 /** Props the picker reads: the hero owner share, standard hooks, and injected Host actions. */
 export interface WorkspacePickerProps {
   readonly open: boolean
-  readonly anchorRef?: RefObject<HTMLElement> | undefined
+  readonly anchorRef?: RefObject<HTMLElement | null> | undefined
   readonly selectedId?: WorkspaceId | undefined
   readonly onPick: (workspaceId: WorkspaceId) => void
   readonly onClose: () => void

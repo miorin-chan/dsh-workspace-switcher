@@ -3,7 +3,7 @@
  * section headings, and the loading/empty/error surfaces.
  */
 
-import type { ReactNode, RefObject } from 'react'
+import type { ReactNode, Ref } from 'react'
 import * as React from 'react'
 
 import type { ContextMenuTriggerProps } from '@deepseek-ai/dsh-client-ui-context-menu/client'
@@ -21,7 +21,7 @@ export interface SearchFieldProps {
   readonly t: TranslateSeat
   readonly value: string
   readonly onChange: (value: string) => void
-  readonly inputRef: RefObject<HTMLInputElement>
+  readonly inputRef: Ref<HTMLInputElement>
   readonly onKeyDown?: React.KeyboardEventHandler<HTMLInputElement> | undefined
   /** The listbox id, present only while a list renders. */
   readonly listId: string | undefined
@@ -70,7 +70,7 @@ export function SearchField({
         title: t('search.clear'),
         onClick: () => {
           onChange('')
-          inputRef.current?.focus()
+          if (inputRef !== null && typeof inputRef === 'object') inputRef.current?.focus()
         },
       }, h(CloseGlyph, { size: 11 })),
   )
