@@ -373,7 +373,7 @@ function NavigationDialog({ mode, controls, groupingPreferences, viewPreferences
           useSessionAccess, t: workspaceLabel, runSessionAction,
         }) : newSessionAction,
         rowMenu: target === undefined ? undefined : renderFactorySlot('contextMenu.button', {
-          target, className: 'wsp-row-action wsp-row-menu',
+          target, size: 'row',
           label: workspaceLabel(target.kind === 'session' ? 'actions.session.aria' : 'actions.workspace.aria',
             { name: row.kind === 'session' ? row.session.title : row.title }),
         }),

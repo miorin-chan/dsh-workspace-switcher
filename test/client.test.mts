@@ -11,6 +11,9 @@ test('workspace navigation highlights the cursor independently of selection', ()
   assert.doesNotMatch(selectionRules[0], /background/)
   assert.match(selectionRules[1], /::before\s*\{[^}]*inset-inline-start:/)
   assert.match(CSS, /\.wsp-navigation-row\[data-active='true'\] \{\s*outline:/)
+  assert.match(CSS, /\.wsp-menu-row:has\(\.wsp-row-action, \[data-context-menu-trigger\]\)/)
+  assert.match(CSS, /\.wsp-menu-row:has\(\[data-context-menu-trigger\]\):has\(\.wsp-row-new-session\)/)
+  assert.doesNotMatch(CSS, /\.wsp-row-menu\b/)
 })
 
 /** Capture the module registration the browser module loader would receive. */
@@ -861,4 +864,13 @@ test('Ctrl+Tab immediately opens the previous available visit and can switch bac
   assert.equal(commands.has('workspace.recentSessionReverse'), false)
   for (const { dispose } of effects.reverse()) dispose()
   assert.equal(commands.has(shortcut.id), false)
+})
+
+test('row context menu button uses the 0.2.3 size row prop instead of className', async () => {
+  const { readFileSync } = await import('node:fs')
+  const source = readFileSync(new URL('../src/client/navigation.ts', import.meta.url), 'utf8')
+  const call = source.match(/renderFactorySlot\('contextMenu\.button',\s*\{[\s\S]*?\}\)/)
+  assert.ok(call, 'contextMenu.button factory call should exist')
+  assert.match(call[0], /\bsize:\s*'row'/)
+  assert.doesNotMatch(call[0], /\bclassName\b/)
 })

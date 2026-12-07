@@ -373,9 +373,9 @@ export const CSS = `
 }
 .wsp-row-action:focus-visible { outline-offset: -2px; }
 .wsp-row-action > svg { width: 14px; height: 14px; }
-.wsp-menu-row:has(.wsp-row-action) { --wsp-action-space: 30px; }
+.wsp-menu-row:has(.wsp-row-action, [data-context-menu-trigger]) { --wsp-action-space: 30px; }
 .wsp-menu-row:has(.wsp-row-pin[data-pinned]),
-.wsp-menu-row:has(.wsp-row-menu):has(.wsp-row-new-session) { --wsp-action-space: 59px; }
+.wsp-menu-row:has([data-context-menu-trigger]):has(.wsp-row-new-session) { --wsp-action-space: 59px; }
 .wsp-row-title[data-scrolled] { mask-image: linear-gradient(to right, transparent, #000 12px); }
 .wsp-row-title[data-clipped] { mask-image: linear-gradient(to left, transparent, #000 12px); }
 .wsp-row-title[data-scrolled][data-clipped] {
@@ -399,7 +399,7 @@ export const CSS = `
   .wsp-menu-row:has(.wsp-row-archive), .wsp-menu-row:has(.wsp-row-pin) { --wsp-action-space: 59px; }
   .wsp-menu-row:has(.wsp-row-archive):has(.wsp-row-pin) { --wsp-action-space: 88px; }
   .wsp-menu-row > .wsp-row-actions { opacity: 0; pointer-events: none; }
-  .wsp-menu-row:has(.wsp-row-action):is(:hover, :has(:focus-visible), [data-menu-open]) {
+  .wsp-menu-row:has(.wsp-row-action, [data-context-menu-trigger]):is(:hover, :has(:focus-visible), [data-menu-open]) {
     & > .wsp-navigation-row { padding-inline-end: var(--wsp-action-space); }
     & > .wsp-row-actions { opacity: 1; pointer-events: auto; }
     & .wsp-row-resting { display: none; }
