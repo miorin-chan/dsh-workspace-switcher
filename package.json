@@ -1,6 +1,6 @@
 {
   "name": "@miorin/dsh-workspace-switcher",
-  "version": "0.1.1",
+  "version": "0.1.3",
   "license": "MIT",
   "description": "Search sessions and navigate the workspace tree from a shared switcher dialog.",
   "type": "module",
@@ -36,7 +36,7 @@
     "docs/assets/screenshots"
   ],
   "engines": {
-    "dsh": ">=0.2.3-alpha.4"
+    "dsh": ">=0.2.3-alpha.4 <0.2.4-0"
   },
   "dsh": {
     "bundle": {
