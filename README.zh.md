@@ -23,11 +23,11 @@
 **工作区选择器**
 
 <picture> <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/main-dark.png"> <img
-width="576" alt="工作区 chooser，显示四条工作区搜索结果" src="docs/assets/screenshots/main-light.png"> </picture>
+width="627" alt="工作区 chooser，显示四条工作区搜索结果" src="docs/assets/screenshots/main-light.png"> </picture>
 
 **新会话入口**
 
 <picture> <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/entry-dark.png">
-<img width="104" alt="新会话工作区标签" src="docs/assets/screenshots/entry-light.png"> </picture>
+<img width="155" alt="新会话工作区标签" src="docs/assets/screenshots/entry-light.png"> </picture>
 
 [项目文档](docs/README.md)
