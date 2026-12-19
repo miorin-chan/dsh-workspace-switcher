@@ -21,7 +21,7 @@
 - 新会话页紧凑标签通过接管 `workspace.picker` 呈现最近五个工作区和搜索；
   「全部 N 个」调用 `controls.openChooser(query)` 关闭紧凑层，并打开 switcher 的 chooser 模式。
   chooser 是独立的 `ChooserDialog`，用 `buildRows`/`filterRows` 渲染扁平最近使用列表、相对时间、会话数、
-  选中勾和底栏总数；选工作区时走 `controls.pickWorkspace`，最终仍调用 Hero `onPick`，复用草稿和 Agent preset 流程。
+  选中勾和底栏总数；选工作区时走 `controls.pickWorkspace`，最终仍调用 Hero `onPick`，复用草稿和智能体预设流程。
 - 查询和添加可用性由 `controls` 桥接：紧凑层在查询变化时写入，打开 chooser 前先捕获，避免关闭紧凑层时的重置清空值。
   `focusTrigger` 由 Hero 绑定的标签 `anchorRef` 提供；关闭时先保留仍连接的 origin，没有其他焦点时再回到标签，
   避免覆盖 Hero owner 设置的 composer。
