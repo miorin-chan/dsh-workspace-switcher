@@ -29,9 +29,14 @@ For standalone use, run `pnpm install --frozen-lockfile` and select this directo
 
 The screenshots show the workspace chooser and the New Session chip in the Chinese interface.
 
-| | Light | Dark |
-| --- | --- | --- |
-| Workspace chooser | ![Light workspace chooser showing four workspace search results](docs/assets/screenshots/main-light.png) | ![Dark workspace chooser showing four workspace search results](docs/assets/screenshots/main-dark.png) |
-| Workspace chip | ![Light workspace chip on the New Session screen](docs/assets/screenshots/entry-light.png) | ![Dark workspace chip on the New Session screen](docs/assets/screenshots/entry-dark.png) |
+**Workspace chooser**
+
+<picture> <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/main-dark.png"> <img width="576"
+alt="Workspace chooser showing four workspace search results" src="docs/assets/screenshots/main-light.png"> </picture>
+
+**Workspace chip**
+
+<picture> <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/entry-dark.png"> <img
+width="104" alt="Workspace chip on the New Session screen" src="docs/assets/screenshots/entry-light.png"> </picture>
 
 [Project documentation](docs/README.md)
