@@ -109,7 +109,8 @@ Update `CHANGELOG.md` when releasing.
 
 ## Verification
 
-- Run `pnpm install --frozen-lockfile` in a fresh checkout before `npm run check`.
+- In a fresh checkout, run `pnpm --dir ../../packages/dsh-session-list install --frozen-lockfile` first,
+  then `pnpm install --frozen-lockfile` in this directory before `npm run check`.
   The check runs `node --test`, `tsc -p tsconfig.json`, `node scripts/build.mjs --check`,
   and `node scripts/sync-types.mjs --check` to verify behavior, types, artifact freshness,
   and the pinned type packages in that order.

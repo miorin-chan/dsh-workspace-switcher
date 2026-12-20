@@ -6,6 +6,7 @@
  */
 
 import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
+import { hasSessionRow } from '@miorin/dsh-session-list/catalog'
 
 import type { TranslateSeat } from './labels'
 
@@ -20,7 +21,7 @@ export const SHORTLIST = 5
 export interface SessionSummary {
   /** Last activity stamp in ISO form, seconds, or milliseconds. */
   readonly updatedAt?: unknown
-  /** Who started the Session; subagent Sessions keep their activity but not the row count. */
+  /** Side and subagent sessions still contribute to workspace activity. */
   readonly origin?: string
 }
 
@@ -40,7 +41,7 @@ export interface WorkspaceRow {
   readonly path: string
   /** Latest member-Session activity in epoch ms, or the Workspace stamp when unknown. */
   readonly latest: number
-  /** Visible member Sessions; subagent Sessions are excluded. */
+  /** Ordinary member sessions, including blank sessions. */
   readonly count: number
   /** Whether the path says something the title does not, so the compact row shows it. */
   showPath: boolean
@@ -111,10 +112,10 @@ export function buildRows(
     let count = 0
     let readActivity = false
     for (const id of sessionIds) {
-      const session = byId === undefined ? undefined : byId[id]
+      const session = byId?.[id]
       if (session === undefined) continue
       readActivity = true
-      if (session.origin !== 'subagent') count += 1
+      if (hasSessionRow(session)) count += 1
       const at = toMillis(session.updatedAt)
       if (at > latest) latest = at
     }

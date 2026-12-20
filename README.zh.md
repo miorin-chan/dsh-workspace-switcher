@@ -18,9 +18,20 @@
 - 在工作区树或工作区选择器中，右键点击一行或按 `Shift+F10` 可打开行操作菜单。
   在工作区树中也可点击 `…`。**添加工作区** 调用本机 Host 目录选择器。
 
-需要 DeepSeek Harness `0.2.2-rc.3` 或更新版本。
-本插件已包含于 **工作区模块化改良计划**（`@miorin/dsh-atlas-workspace`），两者请勿同时安装。
-单独安装时，运行 `pnpm install --frozen-lockfile` 后在 **插件 → 添加插件** 选择本目录（或通过 `plugin_manager` 安装）。
+需要 DeepSeek Harness `>=0.3.0-alpha.1 <0.3.1-0`。
+可在 **工作区模块化改良计划**（`@miorin/dsh-atlas-workspace`）中启用切换器，
+也可在 **插件 → 添加插件** 中选择构建好的插件目录单独安装。
+两者请勿同时安装。切换器已包含所需的共享会话列表代码，无需另装共享库。
+
+## 从源码构建
+
+使用 Node.js 22.18 或更新版本和 pnpm。共享库源码应位于相对本目录的 `../../packages/dsh-session-list`。
+在插件目录依次运行以下命令，先准备共享库，再构建切换器。
+
+```sh
+pnpm --dir ../../packages/dsh-session-list install --frozen-lockfile
+pnpm install --frozen-lockfile
+```
 
 ## 界面截图
 

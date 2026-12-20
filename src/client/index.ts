@@ -42,6 +42,8 @@ import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { ContextMenus, MenuActionView } from '@deepseek-ai/dsh-client-ui-context-menu/client'
+import { requestArchive } from '@miorin/dsh-session-list/archive'
+import { createHistorySearch } from '@miorin/dsh-session-list/search'
 import * as React from 'react'
 
 import { createGroupingPreferences } from './grouping'
@@ -49,8 +51,8 @@ import { NS } from './labels'
 import { buildRows, filterRows, relativeTime, shortenPath, toMillis, SHORTLIST } from './model'
 import { chooseSession, SwitcherOverlay, type NavigationActions } from './navigation'
 import { buildNavigation, filterTree, flattenTree, initialExpansion, searchSessions, stepNavigationIndex } from './navigation-model'
-import { HERO_SLOT, heroInjection, openArchivedSession, registerLocale } from './remote'
-import { remoteSearchQuery, resolveHistorySearch, startSearch } from './search'
+import { HERO_SLOT, heroInjection, registerLocale } from './remote'
+import { remoteSearchQuery, startSearch } from './search'
 import { sessionStatuses } from './session-presentation'
 import { createRecentSessions } from './recent-sessions'
 import { createSwitcherControls, installPreviousSessionShortcut, installSwitcherShortcuts } from './shortcuts'
@@ -74,13 +76,13 @@ export function apply(ctx: Context): void {
   const actions: NavigationActions = {
     controls,
     openSession: id => ctx.uiWorkspace.openSession(id),
-    openArchivedSession: id => openArchivedSession(ctx, id),
+    openArchivedSession: id => requestArchive(ctx, id) === true,
     startSession: id => ctx.uiWorkspace.startSession(id),
     groupingPreferences,
     viewPreferences: createViewPreferences(),
     workspaceLabel: ctx.locale.bind('workspace'),
     searchBody: (query, signal) => ctx.sessions.search(query, signal),
-    searchHistory: resolveHistorySearch(ctx),
+    searchHistory: createHistorySearch(ctx),
     runSessionAction: (target, id, icon) => {
       const menu = contextMenus.resolve(target)
       try {

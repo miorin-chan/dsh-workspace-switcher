@@ -1,6 +1,8 @@
 import { WORKSPACES, WORKSPACE_TREE, type GroupBy } from './grouping'
 import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { WorkspaceId, WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
+import { isListedSession } from '@miorin/dsh-session-list/catalog'
+import type { SearchPage } from '@miorin/dsh-session-list/search'
 import { orderByRecency, reconcileManualOrder } from './session-order'
 import { FLAT_ORDER, UNGROUPED_ORDER, type ArchiveFilter, type OrderBy, type SessionOrders } from './view-preferences'
 import { buildRows, filterRows, toMillis, type WorkspaceRow } from './model'
@@ -27,17 +29,13 @@ export interface WorkspaceBranch {
   readonly children: WorkspaceBranch[]
 }
 
-export interface SearchHit {
-  readonly sessionId: SessionId
-  readonly snippet: string
-}
-
 /**
  * folderPath, owningParentFolder, and mainSessionId are adapted from DeepSeek Harness dsh-v0.2.2-rc.5,
  * packages/client/ui-workspace/src/client/tree.ts. Copyright (c) 2026 DeepSeek.
  * Distributed under the MIT license in LICENSE.deepseek-harness.
  */
 export function mainSessionId(byId: NavigationCatalog['byId']): SessionId | undefined {
+  // Only an actual visit to the main conversation counts toward Ctrl+Tab history.
   return Object.values(byId).find(({ retainedBy }) =>
     'mainView' in retainedBy && typeof retainedBy.mainView === 'number' && retainedBy.mainView > 0)?.id
 }
@@ -119,7 +117,7 @@ export function buildNavigation(
   const currentId = mainSessionId(byId)
   for (const id of catalog.ids) {
     const session = byId[id]
-    if (session === undefined || session.blank || session.origin === 'subagent') continue
+    if (!isListedSession(session)) continue
     const workspace = workspaceBySession.get(session.id)
     const isArchived = archived.has(id)
     rowsById.set(id, {
@@ -177,7 +175,7 @@ export function stepNavigationIndex(length: number, from: number, direction: 1 |
   return Math.max(0, Math.min(length - 1, from + direction))
 }
 
-export function searchSessions(rows: readonly SessionRow[], query: string, hits: readonly SearchHit[]) {
+export function searchSessions(rows: readonly SessionRow[], query: string, hits: SearchPage['items']) {
   const snippets = new Map(hits.map(hit => [hit.sessionId, hit.snippet]))
   const metadata = query === '' ? rows : filterRows(rows.map(row => ({
     id: row.id, title: row.title, path: `${row.workspace} ${row.path} ${row.id}`, row,
@@ -198,7 +196,7 @@ export interface TreeMatch {
 
 export function filterTree(
   roots: readonly WorkspaceBranch[], query: string, ungrouped: string,
-  hits: readonly SearchHit[] = [],
+  hits: SearchPage['items'] = [],
 ): TreeMatch[] {
   const bySession = new Map(hits.map(hit => [hit.sessionId, hit.snippet]))
   return matchBranches(roots, query)

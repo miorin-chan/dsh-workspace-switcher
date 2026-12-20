@@ -8,6 +8,8 @@ import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/c
 import type { ContextMenuTarget, ContextMenuTriggerProps } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { PropsLocale, PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { WorkspaceId, WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
+import { isListedSession } from '@miorin/dsh-session-list/catalog'
+import type { HistorySearch } from '@miorin/dsh-session-list/search'
 import { ChooserDialog } from './chooser'
 import { ErrorBanner, SearchField, Skeleton } from './components'
 import { SwitcherDialog, trapTab } from './dialog'
@@ -22,7 +24,7 @@ import {
   type BranchRow, type NavigationCatalog, type NavigationRow, type SessionId, type SessionResult,
 } from './navigation-model'
 import type { createRecentSessions } from './recent-sessions'
-import { IDLE_SEARCH, PENDING_SEARCH, remoteSearchQuery, startSearch, type BodySearch, type HistorySearch, type SearchProgress } from './search'
+import { IDLE_SEARCH, PENDING_SEARCH, remoteSearchQuery, startSearch, type BodySearch, type SearchProgress } from './search'
 import { SessionQuickActions, type RunSessionAction, type SessionActionAccess } from './session-quick-actions'
 import { sessionStatuses, type SessionStatusSnapshot } from './session-presentation'
 import type { createSwitcherControls, SwitcherMode } from './shortcuts'
@@ -72,10 +74,7 @@ export function SwitcherOverlay(props: OverlayProps): ReactNode {
   const current = showConversation ? mainSessionId(catalog) : undefined
   React.useLayoutEffect(() => {
     const archivedIds = new Set(archived)
-    recent.observe(current, id => {
-      const session = catalog[id]
-      return session !== undefined && !session.blank && session.origin !== 'subagent' && !archivedIds.has(id)
-    })
+    recent.observe(current, id => isListedSession(catalog[id]) && !archivedIds.has(id))
   }, [recent, current, catalog, archived])
   if (mode === null) return null
   const hero = mode === 'workspaces' && showConversation ? controls.hero() : undefined

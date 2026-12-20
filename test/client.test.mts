@@ -41,12 +41,12 @@ const ReactStub = {
   useMemo: fn => fn(),
   useRef: value => ({ current: value }),
   useState: value => [value, () => {}],
-  useSyncExternalStore: () => {},
+  useSyncExternalStore: (_subscribe, getSnapshot) => getSnapshot(),
 }
 const ReactDOMStub = { createPortal: () => null }
 const plugin = registration.factory(name => (
   name === 'react' ? ReactStub : name === 'react-dom' ? { default: ReactDOMStub }
-    : name === '@deepseek-ai/dsh-client-ui-primitives' ? {} : undefined
+    : name === '@deepseek-ai/dsh-client-ui-primitives' ? {} : assert.fail(`Unexpected runtime dependency: ${name}`)
 ))
 const {
   buildRows, filterRows, shortenPath, relativeTime, toMillis, SHORTLIST, placeWorkspacePopover,
@@ -261,16 +261,27 @@ test('duplicate titles keep the path line for disambiguation', () => {
   assert.equal(rows.find(row => row.id === 'c').showPath, false)
 })
 
-test('a blank New Session falls back to the Workspace creation stamp', () => {
+test('a blank New Session counts toward its workspace and falls back to the creation stamp', () => {
   const now = Date.parse('2026-11-20T12:00:00.000Z')
   const rows = buildRows([
     { workspaceId: 'fresh', title: 'Fresh', path: '/work/fresh', updatedAt: new Date(now).toISOString(), sessionIds: ['blank'] },
     { workspaceId: 'old', title: 'Old', path: '/work/old', updatedAt: new Date(now - 86400000).toISOString(), sessionIds: ['used'] },
   ], {
-    blank: { updatedAt: 0, origin: 'user' },
+    blank: { updatedAt: 0, origin: 'user', blank: true },
     used: { updatedAt: now - 86400000, origin: 'user' },
   }, 'Default')
   assert.deepEqual(rows.map(row => row.id), ['fresh', 'old'])
+  assert.equal(rows[0].count, 1)
+})
+
+test('side and subagent activity affects recency without inflating workspace counts', () => {
+  const [row] = buildRows([{ workspaceId: 'a', sessionIds: ['user', 'side', 'child', 'missing'] }], {
+    user: { updatedAt: 10 },
+    child: { updatedAt: 20, origin: 'subagent' },
+    side: { updatedAt: 30, origin: 'side' },
+  }, 'Default')
+  assert.equal(row.count, 1)
+  assert.equal(row.latest, 30_000)
 })
 
 test('prefers session activity over a Workspace rename stamp', () => {
@@ -402,7 +413,7 @@ test('the workspace chooser delegates selection to the live New Session owner', 
 function navigationFixture(groupId, view) {
   const items = [
     { workspaceId: 'project', path: '/project', title: 'Project', sessionIds: ['root-session'] },
-    { workspaceId: 'nested', path: '/project/app/src', title: 'Code', sessionIds: ['code', 'archived', 'draft', 'subagent'] },
+    { workspaceId: 'nested', path: '/project/app/src', title: 'Code', sessionIds: ['code', 'archived', 'draft', 'subagent', 'side'] },
     { workspaceId: 'near', path: '/project-copy', title: 'Copy', sessionIds: [] },
     { workspaceId: 'drive', path: 'D:\\', title: 'Drive', sessionIds: [] },
     { workspaceId: 'windows', path: 'D:\\project', title: 'Windows', sessionIds: [] },
@@ -414,9 +425,10 @@ function navigationFixture(groupId, view) {
     ['archived', { updatedAt: 40 }],
     ['draft', { blank: true }],
     ['subagent', { origin: 'subagent' }],
+    ['side', { origin: 'side' }],
   ].map(([id, fields]) => [id, { id, blank: false, retainedBy: {}, ...fields }])
   return buildNavigation({ items, archivedSessionIds: ['archived'] },
-    { ids: list.map(([id]) => id), byId: Object.fromEntries(list) }, 'Default workspace', 'Untitled session', groupId, view)
+    { ids: [...list.map(([id]) => id), 'missing'], byId: Object.fromEntries(list) }, 'Default workspace', 'Untitled session', groupId, view)
 }
 
 test('nests registered directories, preserves ancestors in search, and omits drafts and archives', () => {
@@ -433,7 +445,9 @@ test('nests registered directories, preserves ancestors in search, and omits dra
   assert.deepEqual(match.children[0].sessions.map(session => session.id), ['code'])
   const [content] = filterTree(roots, 'keywords', 'Ungrouped', [
     { sessionId: 'code', snippet: 'Found in the conversation' },
+    { sessionId: 'side', snippet: 'Hidden side conversation' },
   ])
+  assert.deepEqual(content.children[0].sessions.map(session => session.id), ['code'])
   assert.equal(content.children[0].sessions[0].snippet, 'Found in the conversation')
 })
 
@@ -488,6 +502,7 @@ test('merges metadata and content hits without duplicate or non-openable rows', 
   const results = searchSessions(sessions, 'fix project', [
     { sessionId: 'root-session', snippet: 'body-only match' },
     { sessionId: 'archived', snippet: 'hidden' },
+    { sessionId: 'side', snippet: 'hidden' },
     { sessionId: 'code', snippet: 'metadata plus content' },
   ])
   assert.deepEqual(results.map(({ id, snippet }) => [id, snippet]), [
@@ -495,20 +510,18 @@ test('merges metadata and content hits without duplicate or non-openable rows', 
   ])
 })
 
-test('the shared dialog resolves the optional history-only service without replacing native search', async () => {
+test('the dialog maps saved filters and follows the optional title service across searches', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
   const { ctx, registrations } = fakeContext()
   const root = new Context()
   const query = 'Retired draft name'
-  const signal = new AbortController().signal
-  const native = bodyReady([{ sessionId: 'loose', snippet: 'Body match' }])
+  const bodyHit = { sessionId: 'loose', snippet: 'Body match' }
   const withHistory = historyReady([{ sessionId: 'code', snippet: 'Former title: Retired draft name' }], true)
-  const unavailable = { status: 'unavailable' }
-  let nativeCalls = 0
+  const nativeCalls = []
   const historyFilters = []
-  ctx.sessions = { async search(...args) {
-    assert.deepEqual(args, [query, signal])
-    nativeCalls++
-    return native
+  ctx.sessions = { async search(text, signal) {
+    nativeCalls.push([text, signal.aborted])
+    return bodyReady([bodyHit, { ...bodyHit, snippet: 'Later duplicate' }])
   } }
   const consumer = root.plugin(seat => {
     ctx.get = seat.get.bind(seat)
@@ -517,31 +530,40 @@ test('the shared dialog resolves the optional history-only service without repla
   try {
     await consumer
     const { searchBody, searchHistory } = registrations.find(record => record.options.name === 'shell.overlay').options.inject()
-    assert.deepEqual(await searchHistory(query, signal, 'hide-archived'), unavailable)
-    assert.strictEqual(await searchBody(query, signal), native)
+    const search = async filter => {
+      const updates = []
+      const stop = startSearch(query, filter, searchBody, searchHistory, progress => updates.push(progress))
+      t.mock.timers.tick(250)
+      await flushSearch()
+      stop()
+      return updates.at(-1)
+    }
+    const bodyOnly = { hits: [bodyHit], hasMore: false, pending: false, timedOut: false }
+    assert.deepEqual(await search('hide-archived'), bodyOnly)
     const provider = await root.plugin(seat => {
       const capability = { async searchHistory(text, abort, archive) {
         assert.equal(this, capability)
         assert.equal(text, query)
-        assert.equal(abort, signal)
+        assert.equal(abort.aborted, false)
         historyFilters.push(archive)
         return withHistory
       } }
       seat.provide('sessionTitleHistorySearch', capability)
     })
     for (const archiveFilter of ['show-archived', 'hide-archived', 'only-archived']) {
-      assert.strictEqual(await searchHistory(query, signal, archiveFilter), withHistory)
+      const { hits, ...feedback } = await search(archiveFilter)
+      assert.deepEqual(hits.toSorted((a, b) => a.sessionId.localeCompare(b.sessionId)), [...withHistory.items, bodyHit])
+      assert.deepEqual(feedback, { hasMore: true, pending: false, timedOut: false })
     }
     assert.deepEqual(historyFilters, ['all', 'unarchived', 'archived'])
-    assert.strictEqual(await searchBody(query, signal), native)
     await provider.dispose()
-    assert.deepEqual(await searchHistory(query, signal, 'only-archived'), unavailable)
-    await root.plugin(seat => { seat.provide('sessionTitleHistorySearch', { search() { assert.fail('old combined method used') } }) })
-    assert.deepEqual(await searchHistory(query, signal, 'show-archived'), unavailable)
-    assert.equal(nativeCalls, 2)
-    const cancelled = new AbortController()
-    cancelled.abort()
-    await assert.rejects(searchHistory(query, cancelled.signal, 'hide-archived'), { name: 'AbortError' })
+    assert.deepEqual(await search('only-archived'), bodyOnly)
+    const legacy = t.mock.fn()
+    await root.plugin(seat => { seat.provide('sessionTitleHistorySearch', { search: legacy }) })
+    assert.deepEqual(await search('show-archived'), bodyOnly)
+    assert.equal(legacy.mock.callCount(), 0)
+    assert.deepEqual(nativeCalls, Array(6).fill([query, false]))
+    assert.throws(() => searchHistory(query, AbortSignal.abort(), 'unarchived'), { name: 'AbortError' })
   } finally {
     await root.fiber.dispose()
   }
@@ -597,7 +619,7 @@ for (const first of ['body', 'history']) {
     assert.deepEqual(calls, [])
     t.mock.timers.tick(1)
     assert.deepEqual(calls.map(([lane, text, signal, filter]) => [lane, text, signal.aborted, filter]), [
-      ['body', query, false, undefined], ['history', query, false, 'hide-archived'],
+      ['body', query, false, undefined], ['history', query, false, 'unarchived'],
     ])
     finish[first]()
     await flushSearch()
@@ -731,6 +753,16 @@ test('a disabled native search and missing history leave local metadata matches 
     [['code', undefined]])
 })
 
+test('a Host error still leaves the first title snippet for each history match', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { body, history, updates } = controlledSearch(t)
+  const hit = { sessionId: 'code', snippet: 'Former title' }
+  t.mock.timers.tick(250)
+  body.resolve({ ok: false, error: { message: 'index disabled' } })
+  history.resolve(historyReady([hit, { ...hit, snippet: 'Later duplicate' }], true))
+  await flushSearch()
+  assert.deepEqual(updates.at(-1), { hits: [hit], hasMore: true, pending: false, timedOut: false })
+})
 
 test('archive filter controls paths, metadata search and message matches', () => {
   const only = navigationFixture('workspace-tree', { orderBy: 'updated', archiveFilter: 'only-archived', orders: {} })
@@ -920,31 +952,47 @@ test('quick actions use the exact live official action and dispose the occurrenc
 })
 
 
-test('Ctrl+Tab immediately opens the previous available visit and can switch back', () => {
+test('Ctrl+Tab skips hidden and deleted visits, opens the previous conversation and can switch back', t => {
   const { ctx, effects, registrations, commands } = fakeContext()
   const opened = []
   ctx.uiWorkspace.openSession = id => { opened.push(id) }
   plugin.apply(ctx)
-  const { controls, recent } = registrations.find(record => record.options.name === 'shell.overlay').options.inject()
+  const overlay = registrations.find(record => record.options.name === 'shell.overlay')
+  const actions = overlay.options.inject()
+  t.mock.method(ReactStub, 'useLayoutEffect', effect => effect())
   const shortcut = commands.get('workspace.recentSession')
   assert.deepEqual(shortcut.defaults, {
     'desktop:macos': { code: 'Tab', modifiers: ['control'] },
     'desktop:windows': { code: 'Tab', modifiers: ['control'] },
   })
   const page = { modal: null, region: 'editable' }
-  const available = new Set(['a', 'b', 'c'])
-  const observe = id => recent.observe(id, candidate => available.has(candidate))
+  const catalog = {
+    a: {}, b: {}, c: {}, parent: {}, blank: { blank: true }, archived: {},
+    side: { origin: 'side', parentId: 'parent' }, child: { origin: 'subagent', parentId: 'parent' },
+  }
+  const observe = current => {
+    const byId = Object.fromEntries(Object.entries(catalog).map(([id, fields]) => [id, {
+      id, ...fields, retainedBy: id === current ? { mainView: 1 } : {},
+    }]))
+    overlay.component({
+      ...actions,
+      useSessions: select => select({ byId }),
+      useWorkspaces: select => select({ archivedSessionIds: ['archived'] }),
+      usePanelInfo: select => select({ activePanelId: null }),
+    })
+  }
   observe('a')
   assert.equal(shortcut.resolve(page).status, 'pass')
+  for (const id of ['side', 'child', 'blank', 'archived']) observe(id)
   observe('b')
   observe('c')
-  available.delete('b')
+  delete catalog.b
   observe('c')
   assert.equal(shortcut.resolve({ ...page, modal: 'other' }).status, 'pass')
   assert.equal(shortcut.resolve({ ...page, region: 'terminal' }).status, 'pass')
   shortcut.resolve(page).run()
   assert.deepEqual(opened, ['a'])
-  assert.equal(controls.getSnapshot(), null)
+  assert.equal(actions.controls.getSnapshot(), null)
   observe('a')
   shortcut.resolve(page).run()
   assert.deepEqual(opened, ['a', 'c'])
