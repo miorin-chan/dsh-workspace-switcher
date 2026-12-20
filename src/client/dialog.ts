@@ -70,7 +70,11 @@ export function SwitcherDialog({
         'aria-busy': busy || undefined,
         'data-shortcut-modal': 'workspace-switcher',
         onMouseDown: (event: React.MouseEvent<HTMLDivElement>) => event.stopPropagation(),
-        onKeyDown,
+        onKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => {
+          // A host modal layer below keeps a document-level Tab trap. While this dialog is in front it owns Tab.
+          if (event.key === 'Tab') event.stopPropagation()
+          onKeyDown(event)
+        },
       },
         h('div', { className: 'wsp-dialog-head' },
           h('div', { className: 'wsp-dialog-heading' },

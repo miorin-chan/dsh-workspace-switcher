@@ -355,6 +355,13 @@ test('routes sidebar search to the switcher and restores the owner on reload and
   assert.ok(search.modals.includes('workspace-switcher'))
   tree.resolve({ ...page, modal: 'workspace-switcher' }).run()
   assert.equal(controls.getSnapshot(), 'workspaces')
+  // The Activity hub dialog stays open underneath: both shortcuts open the switcher on top of it.
+  assert.ok(search.modals.includes('dsh-activity-hub'))
+  assert.ok(tree.modals.includes('dsh-activity-hub'))
+  search.resolve({ ...page, modal: 'dsh-activity-hub' }).run()
+  assert.equal(controls.getSnapshot(), 'sessions')
+  tree.resolve({ ...page, modal: 'dsh-activity-hub' }).run()
+  assert.equal(controls.getSnapshot(), 'workspaces')
   assert.equal(tree.resolve({ ...page, modal: 'other' }).status, 'pass')
   assert.equal(tree.resolve({ ...page, region: 'terminal' }).status, 'pass')
 

@@ -6,6 +6,8 @@ import type { WorkspacePickerProps } from './view'
 import type { createRecentSessions } from './recent-sessions'
 
 export const SWITCHER_MODAL = 'workspace-switcher'
+/** The Activity hub dialog's shortcut scope; the switcher opens on top of it and returns focus to it. */
+export const HUB_DIALOG = 'dsh-activity-hub'
 export type SwitcherMode = 'sessions' | 'workspaces'
 
 type HeroProps = Pick<WorkspacePickerProps, 'onPick' | 'onClose' | 'selectedId' | 'anchorRef'>
@@ -107,7 +109,8 @@ type ShortcutContext = Parameters<ShortcutCommand['resolve']>[0]
 type CommandEntry = { resolve: ShortcutCommand['resolve']; modals: ShortcutCommand['modals'] }
 
 function allowed({ modal, region }: ShortcutContext): boolean {
-  return region !== 'terminal' && (modal === null || modal === 'sidebar' || modal === SWITCHER_MODAL)
+  return region !== 'terminal'
+    && (modal === null || modal === 'sidebar' || modal === SWITCHER_MODAL || modal === HUB_DIALOG)
 }
 
 export function installSwitcherShortcuts(ctx: Context, controls: ReturnType<typeof createSwitcherControls>): () => void {
@@ -139,7 +142,7 @@ export function installSwitcherShortcuts(ctx: Context, controls: ReturnType<type
       const result = original.call(command, context)
       return result.status === 'handled' ? open(context) : result
     }
-    const switcherModals = [...modals, SWITCHER_MODAL]
+    const switcherModals = [...modals, SWITCHER_MODAL, HUB_DIALOG]
     command.resolve = wrap
     wiredCommand = command
     unwire = () => {
@@ -165,7 +168,7 @@ export function installSwitcherShortcuts(ctx: Context, controls: ReturnType<type
         'desktop:macos': shifted, 'desktop:windows': shifted, 'desktop:linux': shifted,
         'web:macos': shifted, 'web:windows': shifted,
       },
-      regions: ['page', 'editable'], modals: ['sidebar', SWITCHER_MODAL], resolve: resolve('workspaces'),
+      regions: ['page', 'editable'], modals: ['sidebar', SWITCHER_MODAL, HUB_DIALOG], resolve: resolve('workspaces'),
     }))
   } catch (error) {
     console.warn('workspace-switcher: workspace shortcut could not be registered', error)
