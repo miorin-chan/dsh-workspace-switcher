@@ -44,6 +44,7 @@ export interface NavigationActions {
   readonly searchBody: BodySearch
   readonly searchHistory: HistorySearch
   readonly openSession: (id: SessionId) => void
+  readonly openArchivedSession: (id: SessionId) => boolean
   readonly startSession: (id: WorkspaceId) => void
   readonly runSessionAction: RunSessionAction
   readonly addWorkspace?: (signal: AbortSignal) => Promise<WorkspaceId | undefined>
@@ -96,9 +97,24 @@ export function SwitcherOverlay(props: OverlayProps): ReactNode {
   return h(NavigationDialog, { ...props, key: mode, mode })
 }
 
+/** Both the search field's Enter key and the row button activate the same result. */
+export function chooseSession(
+  { session, key }: SessionResult,
+  { controls, openSession, openArchivedSession }: Pick<NavigationActions, 'controls' | 'openSession' | 'openArchivedSession'>,
+  highlight: (key: string) => void,
+): void {
+  if (session.archived) {
+    if (openArchivedSession(session.id)) controls.closeForHandoff()
+    else highlight(key)
+    return
+  }
+  openSession(session.id)
+  controls.close()
+}
+
 function NavigationDialog({ mode, controls, groupingPreferences, viewPreferences, t, useWorkspaces, useSessions,
   useContextMenu, renderFactorySlot, useRemoteAccess, useSessionAccess, useSessionStatus, useRowMenuTarget, useWorkspaceAccess,
-  workspaceLabel, searchBody, searchHistory, openSession, startSession, addWorkspace, runSessionAction,
+  workspaceLabel, searchBody, searchHistory, openSession, openArchivedSession, startSession, addWorkspace, runSessionAction,
 }: OverlayProps & { mode: SwitcherMode }): ReactNode {
   const workspaces = useWorkspaces(state => state)
   const sessions = useSessions(state => state)
@@ -204,13 +220,8 @@ function NavigationDialog({ mode, controls, groupingPreferences, viewPreferences
   const choose = useCallback((row: NavigationRow) => {
     if (pendingWrite.current) return
     if (row.kind === 'session') {
-      if (row.session.archived) {
-        setActiveKey(row.key)
-        return
-      }
       try {
-        openSession(row.session.id)
-        controls.close()
+        chooseSession(row, { controls, openSession, openArchivedSession }, setActiveKey)
       } catch (reason) {
         setError({ label: t('openFailed'), message: errorMessage(reason) })
       }
@@ -218,7 +229,7 @@ function NavigationDialog({ mode, controls, groupingPreferences, viewPreferences
       setActiveKey(row.key)
       toggle(row)
     }
-  }, [controls, openSession, t, toggle])
+  }, [controls, openSession, openArchivedSession, t, toggle])
   const startWorkspaceSession = useCallback((id: WorkspaceId) => {
     if (pendingWrite.current) return
     startSession(id)

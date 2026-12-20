@@ -29,6 +29,12 @@
 
 ## 行交互与原生复用边界
 
+- 平铺列表与工作区树的行按钮和搜索框回车共用 `NavigationDialog` 的 `choose`。
+  `chooseSession` 只在激活归档行时通过 `ctx.get('miorinArchivedSessionViewer')` 读取可选客户端服务，
+  调用 `open(sessionId: SessionId): boolean`。
+  只有同步返回 `true` 才收起切换器，并跳过下一帧的焦点恢复，让查看器管理焦点、权限和读取。
+  服务缺失、拒绝、接口不兼容或抛错时只高亮该行。
+  普通会话和 `Ctrl+Tab` 仍走 `uiWorkspace.openSession`，新会话页的 chooser 独立处理工作区选择。
 - 原生行组件 `ProjectRowItem` / `SessionNodeItem` 不是公开复用出口；插件不打包其源码，只通过公开服务复用行交互。
   原生复用清单与限制见[设计记录](decisions/2026-11-29-native-row-reuse.md)。
 - `row-interaction.ts` 只提供树与 chooser 共用的 `workspaceMenuTarget`；树的菜单打开状态在 `ResultRow` 里计算。

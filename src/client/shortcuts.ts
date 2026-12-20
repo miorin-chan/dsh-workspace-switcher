@@ -23,7 +23,7 @@ export function createSwitcherControls() {
   let chooserQuery = ''
   const listeners = new Set<() => void>()
   const heroPickers = new Set<() => HeroProps>()
-  const setMode = (next: SwitcherMode | null) => {
+  const setMode = (next: SwitcherMode | null, restoreFocus = true) => {
     if (mode === next) return
     mode = next
     if (next === null) chooserQuery = ''
@@ -31,6 +31,7 @@ export function createSwitcherControls() {
     if (next === null) {
       const previous = origin
       origin = null
+      if (!restoreFocus) return
       window.requestAnimationFrame(() => {
         if (mode !== null) return
         if (previous?.isConnected) {
@@ -73,6 +74,8 @@ export function createSwitcherControls() {
       return () => { listeners.delete(listener) }
     },
     close: () => setMode(null),
+    // The next dialog owns focus as soon as it accepts the request.
+    closeForHandoff: () => setMode(null, false),
     openChooser(query?: string) {
       const initial = query ?? heroQuery
       if (mode === null) {

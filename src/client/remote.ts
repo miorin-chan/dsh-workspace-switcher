@@ -17,6 +17,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 
 import { LABELS, NS } from './labels'
+import type { SessionId } from './navigation-model'
 
 /** The single hero slot this bundle shadows. */
 export const HERO_SLOT = 'conversation.hero.workspace'
@@ -67,6 +68,22 @@ export function directoryFlowOf(ctx: Context): HostObservable<boolean> {
  */
 export function registerLocale(ctx: Context): () => void {
   return ctx.locale.register(NS, LABELS)
+}
+
+/** Resolve on each row selection so the viewer can be toggled while the switcher is open. */
+export function openArchivedSession(ctx: Context, id: SessionId): boolean {
+  try {
+    const viewer: unknown = ctx.get('miorinArchivedSessionViewer')
+    if (typeof viewer !== 'object' || viewer === null || !('open' in viewer)
+      || typeof viewer.open !== 'function') return false
+    const accepted: unknown = viewer.open(id)
+    // An incompatible async method cannot accept the handoff. Contain its rejection too.
+    if (accepted instanceof Promise) void accepted.catch(() => {})
+    return accepted === true
+  } catch {
+    // A failing optional provider leaves the row highlighted in the switcher.
+    return false
+  }
 }
 
 /**

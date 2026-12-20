@@ -50,7 +50,8 @@ const plugin = registration.factory(name => (
 ))
 const {
   buildRows, filterRows, shortenPath, relativeTime, toMillis, SHORTLIST, placeWorkspacePopover,
-  buildNavigation, filterTree, flattenTree, initialExpansion, remoteSearchQuery, searchSessions, startSearch, stepNavigationIndex,
+  buildNavigation, chooseSession, filterTree, flattenTree, initialExpansion, remoteSearchQuery, searchSessions,
+  startSearch, stepNavigationIndex,
   createGroupingPreferences, createViewPreferences, moveSession, sessionStatuses,
 } = plugin.__test
 
@@ -741,6 +742,92 @@ test('archive filter controls paths, metadata search and message matches', () =>
   ]).map(row => row.id), ['archived'])
   const all = navigationFixture('flat', { orderBy: 'updated', archiveFilter: 'show-archived', orders: {} })
   assert.deepEqual(all.sessions.map(row => row.id), ['archived', 'code', 'loose', 'root-session'])
+})
+
+test('flat and tree choices follow the live archive viewer without restarting the switcher', async t => {
+  const { ctx, registrations } = fakeContext()
+  const root = new Context()
+  t.after(() => root.fiber.dispose())
+  const opened = []
+  ctx.uiWorkspace.openSession = id => opened.push(id)
+  await root.plugin(seat => {
+    ctx.get = seat.get.bind(seat)
+    plugin.apply(ctx)
+  })
+  const actions = registrations.find(entry => entry.options.name === 'shell.overlay').options.inject()
+  const { controls } = actions
+  const frames = t.mock.method(window, 'requestAnimationFrame')
+  const view = { orderBy: 'updated', archiveFilter: 'only-archived', orders: {} }
+  const hits = [{ sessionId: 'archived', snippet: 'needle' }]
+  const { sessions } = navigationFixture('flat', view)
+  const [session] = searchSessions(sessions, 'needle', hits)
+  const flat = { key: `session:${session.id}`, session }
+  const { roots } = navigationFixture('workspace-tree', view)
+  const tree = flattenTree(filterTree(roots, 'needle', 'Ungrouped', hits), new Map(), new Set(), true, 'Ungrouped')
+    .find(row => row.kind === 'session')
+  const choose = row => {
+    const highlights = []
+    chooseSession(row, actions, key => highlights.push(key))
+    return { mode: controls.getSnapshot(), highlights }
+  }
+  const requests = []
+  const enable = () => root.plugin(seat => {
+    const viewer = { open(...args) {
+      requests.push(args)
+      return this === viewer
+    } }
+    seat.provide('miorinArchivedSessionViewer', viewer)
+  })
+
+  controls.toggle('sessions')
+  assert.deepEqual(choose(flat), { mode: 'sessions', highlights: [flat.key] })
+  const provider = await enable()
+  assert.deepEqual(choose(flat), { mode: null, highlights: [] })
+  controls.toggle('workspaces')
+  await provider.dispose()
+  assert.deepEqual(choose(tree), { mode: 'workspaces', highlights: [tree.key] })
+  await enable()
+  assert.deepEqual(choose(tree), { mode: null, highlights: [] })
+  assert.deepEqual(requests, [['archived'], ['archived']])
+  assert.deepEqual(opened, [])
+  assert.equal(frames.mock.callCount(), 0, 'the switcher must not reclaim focus from the viewer')
+})
+
+test('a declined, incompatible or failing viewer leaves the row highlighted without navigating', () => {
+  const { ctx, registrations } = fakeContext()
+  const opened = []
+  ctx.uiWorkspace.openSession = id => opened.push(id)
+  plugin.apply(ctx)
+  const actions = registrations.find(entry => entry.options.name === 'shell.overlay').options.inject()
+  actions.controls.toggle('sessions')
+  const row = { key: 'session:old', session: { id: 'old', archived: true } }
+  for (const viewer of [
+    { open: () => false }, {}, { open: true }, { open: () => 'yes' }, { open: async () => true },
+    { open() { throw Error('viewer unavailable') } }, { async open() { throw Error('incompatible viewer') } },
+  ]) {
+    ctx.get = () => viewer
+    const highlights = []
+    chooseSession(row, actions, key => highlights.push(key))
+    assert.deepEqual(highlights, [row.key])
+    assert.equal(actions.controls.getSnapshot(), 'sessions')
+  }
+  assert.deepEqual(opened, [])
+})
+
+test('a regular session uses native navigation and focus restoration without looking up the viewer', t => {
+  const { ctx, registrations } = fakeContext()
+  const opened = []
+  const frames = t.mock.method(window, 'requestAnimationFrame')
+  ctx.get = t.mock.fn(() => ({ open: () => true }))
+  ctx.uiWorkspace.openSession = id => opened.push(id)
+  plugin.apply(ctx)
+  const actions = registrations.find(entry => entry.options.name === 'shell.overlay').options.inject()
+  actions.controls.toggle('sessions')
+  chooseSession({ key: 'session:code', session: { id: 'code', archived: false } }, actions, assert.fail)
+  assert.deepEqual(opened, ['code'])
+  assert.equal(actions.controls.getSnapshot(), null)
+  assert.equal(frames.mock.callCount(), 1)
+  assert.equal(ctx.get.mock.callCount(), 0)
 })
 
 test('manual ordering retains hidden archive positions and reconciles missing IDs', () => {

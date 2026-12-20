@@ -47,9 +47,9 @@ import * as React from 'react'
 import { createGroupingPreferences } from './grouping'
 import { NS } from './labels'
 import { buildRows, filterRows, relativeTime, shortenPath, toMillis, SHORTLIST } from './model'
-import { SwitcherOverlay, type NavigationActions } from './navigation'
+import { chooseSession, SwitcherOverlay, type NavigationActions } from './navigation'
 import { buildNavigation, filterTree, flattenTree, initialExpansion, searchSessions, stepNavigationIndex } from './navigation-model'
-import { HERO_SLOT, heroInjection, registerLocale } from './remote'
+import { HERO_SLOT, heroInjection, openArchivedSession, registerLocale } from './remote'
 import { remoteSearchQuery, resolveHistorySearch, startSearch } from './search'
 import { sessionStatuses } from './session-presentation'
 import { createRecentSessions } from './recent-sessions'
@@ -74,6 +74,7 @@ export function apply(ctx: Context): void {
   const actions: NavigationActions = {
     controls,
     openSession: id => ctx.uiWorkspace.openSession(id),
+    openArchivedSession: id => openArchivedSession(ctx, id),
     startSession: id => ctx.uiWorkspace.startSession(id),
     groupingPreferences,
     viewPreferences: createViewPreferences(),
@@ -131,7 +132,7 @@ export function apply(ctx: Context): void {
   }, HeroPicker)), `${NS}: hero picker`)
 }
 
-/** Pure model helpers the offline tests drive directly. */
+/** Helpers the offline tests drive directly. */
 export const __test = {
   SHORTLIST,
   placeWorkspacePopover,
@@ -141,6 +142,7 @@ export const __test = {
   sessionStatuses,
   buildRows,
   buildNavigation,
+  chooseSession,
   filterTree,
   flattenTree,
   initialExpansion,
