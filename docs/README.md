@@ -10,8 +10,10 @@
 
 ## 重拍宣发截图
 
-从默认工作区根目录运行 `node tools/dsh-plugin-shots/cli.mts --pilot workspace-switcher`。
-检查主图和入口的明暗两版后，把四张 PNG 复制到 `docs/assets/screenshots/` 的同名路径。
+截图场景位于 [`scripts/shots.mts`](../scripts/shots.mts)，
+由公开工具 [`@miorin/dsh-plugin-shots`](https://github.com/miorin-chan/dsh-plugin-shots) 驱动。
+在本仓库根目录运行 `npx @miorin/dsh-plugin-shots` 检查主图和入口的明暗两版，
+确认无误后加 `--write` 原地更新 `docs/assets/screenshots/`。
 README 与市场截图清单使用全部四张，DSH 详情页只使用浅色主图。
 
 开发约定见 [AGENTS.md](../AGENTS.md) 与 [AGENTS.local.md](../AGENTS.local.md)。

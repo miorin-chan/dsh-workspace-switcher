@@ -122,6 +122,9 @@ Update `CHANGELOG.md` when releasing.
   to check the manifest, locale JSON, and the other scaffold files.
 - Use a disposable profile for installation tests.
   Distinguish fixture results from observations in the UI.
+- Feature screenshots are defined in `scripts/shots.mts` and captured
+  with [`@miorin/dsh-plugin-shots`](https://github.com/miorin-chan/dsh-plugin-shots) (`npx @miorin/dsh-plugin-shots`,
+  or `--write` to update `docs/assets/screenshots/` in place).
 
 ## Markdown
 
