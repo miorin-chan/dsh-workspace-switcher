@@ -1,14 +1,20 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-shortcuts/client'
+import { DIALOG_MODAL, type DialogHandle, type DialogManager } from '@miorin/dsh-dialog'
 import { NS } from './labels'
 import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { WorkspacePickerProps } from './view'
 import type { createRecentSessions } from './recent-sessions'
 
-export const SWITCHER_MODAL = 'workspace-switcher'
-/** The Activity hub dialog's shortcut scope; the switcher opens on top of it and returns focus to it. */
-export const HUB_DIALOG = 'dsh-activity-hub'
 export type SwitcherMode = 'sessions' | 'workspaces'
+export const SWITCHER_DIALOG_IDS = {
+  sessions: 'dsh-workspace-switcher:sessions',
+  workspaces: 'dsh-workspace-switcher:workspaces',
+} as const
+export interface SwitcherDialogs {
+  readonly sessions: DialogHandle
+  readonly workspaces: DialogHandle
+}
 
 type HeroProps = Pick<WorkspacePickerProps, 'onPick' | 'onClose' | 'selectedId' | 'anchorRef'>
 type HeroPicker = HeroProps & {
@@ -17,36 +23,11 @@ type HeroPicker = HeroProps & {
   readonly focusTrigger: () => void
 }
 
-export function createSwitcherControls() {
-  let mode: SwitcherMode | null = null
-  let origin: HTMLElement | null = null
+export function createSwitcherControls(manager: DialogManager) {
   let heroQuery = ''
   let heroCanAdd = false
   let chooserQuery = ''
-  const listeners = new Set<() => void>()
   const heroPickers = new Set<() => HeroProps>()
-  const setMode = (next: SwitcherMode | null, restoreFocus = true) => {
-    if (mode === next) return
-    mode = next
-    if (next === null) chooserQuery = ''
-    for (const listener of listeners) listener()
-    if (next === null) {
-      const previous = origin
-      origin = null
-      if (!restoreFocus) return
-      window.requestAnimationFrame(() => {
-        if (mode !== null) return
-        if (previous?.isConnected) {
-          previous.focus({ preventScroll: true })
-          return
-        }
-        const active = document.activeElement
-        if (active === null || active === document.body || active === document.documentElement) {
-          hero()?.focusTrigger()
-        }
-      })
-    }
-  }
   const hero = (): HeroPicker | undefined => {
     const picker = [...heroPickers].at(-1)?.()
     if (picker === undefined) return undefined
@@ -60,7 +41,21 @@ export function createSwitcherControls() {
       },
     }
   }
+  const fallbackFocus = (): void => { hero()?.focusTrigger() }
+  const dialogs: SwitcherDialogs = {
+    sessions: manager.register(SWITCHER_DIALOG_IDS.sessions, { fallbackFocus }),
+    workspaces: manager.register(SWITCHER_DIALOG_IDS.workspaces, { fallbackFocus }),
+  }
+  const mode = (): SwitcherMode | null =>
+    dialogs.sessions.isOpen() ? 'sessions' : dialogs.workspaces.isOpen() ? 'workspaces' : null
+  const closeMode = (restoreFocus: boolean): void => {
+    const current = mode()
+    if (current === null) return
+    chooserQuery = ''
+    dialogs[current].close(restoreFocus ? undefined : { restoreFocus: false })
+  }
   return {
+    dialogs,
     hero,
     bindHero(get: () => HeroProps) {
       heroPickers.add(get)
@@ -70,35 +65,31 @@ export function createSwitcherControls() {
     setHeroCanAdd(value: boolean) { heroCanAdd = value },
     chooserQuery: () => chooserQuery,
     pickWorkspace(id: WorkspaceId) { hero()?.onPick(id) },
-    getSnapshot: () => mode,
-    subscribe(listener: () => void) {
-      listeners.add(listener)
-      return () => { listeners.delete(listener) }
-    },
-    close: () => setMode(null),
+    getSnapshot: mode,
+    subscribe: manager.subscribe,
+    close: () => closeMode(true),
     // The next dialog owns focus as soon as it accepts the request.
-    closeForHandoff: () => setMode(null, false),
+    closeForHandoff: () => closeMode(false),
     openChooser(query?: string) {
       const initial = query ?? heroQuery
-      if (mode === null) {
-        origin = document.activeElement instanceof HTMLElement ? document.activeElement : null
-        hero()?.onClose()
-      }
+      if (mode() === null) hero()?.onClose()
       chooserQuery = initial
-      setMode('workspaces')
+      dialogs.workspaces.open()
     },
     toggle(next: SwitcherMode) {
-      if (mode === null) {
-        origin = document.activeElement instanceof HTMLElement ? document.activeElement : null
-        const initial = next === 'workspaces' ? heroQuery : ''
-        hero()?.onClose()
-        chooserQuery = initial
-      } else if (next === 'workspaces') {
-        chooserQuery = heroQuery
-      } else {
+      const current = mode()
+      if (current === next) {
         chooserQuery = ''
+        dialogs[next].close()
+        return
       }
-      setMode(mode === next ? null : next)
+      if (manager.getSnapshot() === null) hero()?.onClose()
+      chooserQuery = next === 'workspaces' ? heroQuery : ''
+      dialogs[next].open()
+    },
+    dispose() {
+      dialogs.sessions.dispose()
+      dialogs.workspaces.dispose()
     },
   }
 }
@@ -110,7 +101,7 @@ type CommandEntry = { resolve: ShortcutCommand['resolve']; modals: ShortcutComma
 
 function allowed({ modal, region }: ShortcutContext): boolean {
   return region !== 'terminal'
-    && (modal === null || modal === 'sidebar' || modal === SWITCHER_MODAL || modal === HUB_DIALOG)
+    && (modal === null || modal === 'sidebar' || modal === DIALOG_MODAL)
 }
 
 export function installSwitcherShortcuts(ctx: Context, controls: ReturnType<typeof createSwitcherControls>): () => void {
@@ -142,7 +133,7 @@ export function installSwitcherShortcuts(ctx: Context, controls: ReturnType<type
       const result = original.call(command, context)
       return result.status === 'handled' ? open(context) : result
     }
-    const switcherModals = [...modals, SWITCHER_MODAL, HUB_DIALOG]
+    const switcherModals = [...new Set([...modals, DIALOG_MODAL])]
     command.resolve = wrap
     wiredCommand = command
     unwire = () => {
@@ -168,7 +159,7 @@ export function installSwitcherShortcuts(ctx: Context, controls: ReturnType<type
         'desktop:macos': shifted, 'desktop:windows': shifted, 'desktop:linux': shifted,
         'web:macos': shifted, 'web:windows': shifted,
       },
-      regions: ['page', 'editable'], modals: ['sidebar', SWITCHER_MODAL, HUB_DIALOG], resolve: resolve('workspaces'),
+      regions: ['page', 'editable'], modals: ['sidebar', DIALOG_MODAL], resolve: resolve('workspaces'),
     }))
   } catch (error) {
     console.warn('workspace-switcher: workspace shortcut could not be registered', error)

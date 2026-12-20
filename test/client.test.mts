@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { afterEach, test } from 'node:test'
 import { Context } from '@deepseek-ai/cordis'
+import { getDialogManager } from '@miorin/dsh-dialog'
 import { CSS } from '../src/client/styles.ts'
+
+const pendingEffects = new Set<() => void>()
+afterEach(() => {
+  for (const stop of [...pendingEffects].reverse()) {
+    pendingEffects.delete(stop)
+    try { stop() } catch { /* Cleanup failures must not hide test results. */ }
+  }
+})
 
 test('workspace navigation highlights the cursor independently of selection', () => {
   assert.match(CSS, /\.wsp-row\[data-active='true'\][^{]*\{\s*background:/)
@@ -75,6 +84,17 @@ function fakeContext() {
   const registrations = []
   const catalogListeners = new Set()
   const commands = new Map()
+  const track = dispose => {
+    let done = false
+    const stop = () => {
+      if (done) return
+      done = true
+      pendingEffects.delete(stop)
+      if (typeof dispose === 'function') dispose()
+    }
+    pendingEffects.add(stop)
+    return stop
+  }
   const register = command => {
     commands.set(command.id, command)
     for (const listener of catalogListeners) listener()
@@ -86,8 +106,9 @@ function fakeContext() {
   const ctx = {
     effect(install, label) {
       const dispose = install()
-      effects.push({ label, dispose })
-      return dispose
+      const stop = track(dispose)
+      effects.push({ label, dispose: stop })
+      return stop
     },
     locale: {
       bind: () => key => key,
@@ -107,8 +128,9 @@ function fakeContext() {
       },
       inject(key, callback) {
         const dispose = callback()
-        effects.push({ label: `inject ${key}`, dispose })
-        return dispose
+        const stop = track(dispose)
+        effects.push({ label: `inject ${key}`, dispose: stop })
+        return stop
       },
       register(options, component) {
         const record = { options, component, disposed: false }
@@ -342,6 +364,8 @@ test('routes sidebar search to the switcher and restores the owner on reload and
   let sidebarCalls = 0
   const original = () => ({ status: 'handled', run: () => { sidebarCalls++ } })
   const search = { id: 'session.search', modals: ['sidebar'], resolve: original }
+  const manager = getDialogManager()
+  const other = manager.register('test-activity-dialog')
   const unregister = ctx.shortcuts.register(search)
   plugin.apply(ctx)
   const { controls } = registrations.find(record => record.options.name === 'shell.overlay').options.inject()
@@ -352,15 +376,17 @@ test('routes sidebar search to the switcher and restores the owner on reload and
   search.resolve(page).run()
   assert.equal(controls.getSnapshot(), 'sessions')
   assert.equal(sidebarCalls, 0)
-  assert.ok(search.modals.includes('workspace-switcher'))
-  tree.resolve({ ...page, modal: 'workspace-switcher' }).run()
+  assert.ok(search.modals.includes('dsh-dialog'))
+  tree.resolve({ ...page, modal: 'dsh-dialog' }).run()
   assert.equal(controls.getSnapshot(), 'workspaces')
-  // The Activity hub dialog stays open underneath: both shortcuts open the switcher on top of it.
-  assert.ok(search.modals.includes('dsh-activity-hub'))
-  assert.ok(tree.modals.includes('dsh-activity-hub'))
-  search.resolve({ ...page, modal: 'dsh-activity-hub' }).run()
+  // Another dialog in the shared scope is replaced by the switcher.
+  assert.ok(tree.modals.includes('dsh-dialog'))
+  other.open()
+  assert.equal(controls.getSnapshot(), null)
+  search.resolve({ ...page, modal: 'dsh-dialog' }).run()
   assert.equal(controls.getSnapshot(), 'sessions')
-  tree.resolve({ ...page, modal: 'dsh-activity-hub' }).run()
+  assert.equal(other.isOpen(), false)
+  tree.resolve({ ...page, modal: 'dsh-dialog' }).run()
   assert.equal(controls.getSnapshot(), 'workspaces')
   assert.equal(tree.resolve({ ...page, modal: 'other' }).status, 'pass')
   assert.equal(tree.resolve({ ...page, region: 'terminal' }).status, 'pass')
@@ -374,6 +400,7 @@ test('routes sidebar search to the switcher and restores the owner on reload and
   assert.equal(updated.resolve, original)
   assert.deepEqual(updated.modals, ['sidebar'])
   assert.equal(commands.has('workspace.switcher'), false)
+  other.dispose()
 })
 
 test('web routes the primary key when delivered and leaves composing or consumed events alone', () => {

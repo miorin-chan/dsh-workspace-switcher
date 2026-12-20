@@ -10,6 +10,7 @@ import type { PropsLocale, PropsRenderFactories, PropsRuntime } from '@deepseek-
 import type { WorkspaceId, WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import { isListedSession, mainSessionId } from '@miorin/dsh-session-list/catalog'
 import type { HistorySearch } from '@miorin/dsh-session-list/search'
+import { DialogOutlet } from '@miorin/dsh-dialog'
 import { ChooserDialog } from './chooser'
 import { ErrorBanner, SearchField, Skeleton } from './components'
 import { SwitcherDialog, trapTab } from './dialog'
@@ -33,7 +34,7 @@ import type { SessionCatalog, SnapshotHook } from './view'
 import { FLAT_ORDER, createViewPreferences, isArchiveFilter, isOrderBy, moveSession, type ArchiveFilter } from './view-preferences'
 
 const h = React.createElement
-const { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } = React
+const { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } = React
 const NO_EXPANSIONS: ReadonlyMap<string, boolean> = new Map()
 
 type Controls = ReturnType<typeof createSwitcherControls>
@@ -67,7 +68,6 @@ interface OverlayProps extends NavigationActions, PropsRenderFactories,
 
 export function SwitcherOverlay(props: OverlayProps): ReactNode {
   const { controls, recent, usePanelInfo, useSessions, useWorkspaces } = props
-  const mode = useSyncExternalStore(controls.subscribe, controls.getSnapshot)
   const catalog = useSessions(state => state.byId)
   const archived = useWorkspaces(state => state.archivedSessionIds)
   const showConversation = usePanelInfo(state => state.activePanelId === null)
@@ -76,24 +76,39 @@ export function SwitcherOverlay(props: OverlayProps): ReactNode {
     const archivedIds = new Set(archived)
     recent.observe(current, id => isListedSession(catalog[id]) && !archivedIds.has(id))
   }, [recent, current, catalog, archived])
-  if (mode === null) return null
-  const hero = mode === 'workspaces' && showConversation ? controls.hero() : undefined
+  return h(React.Fragment, null,
+    h(DialogOutlet, {
+      key: 'sessions',
+      dialog: controls.dialogs.sessions,
+      children: h(NavigationDialog, { ...props, key: 'sessions', mode: 'sessions' }),
+    }),
+    h(DialogOutlet, {
+      key: 'workspaces',
+      dialog: controls.dialogs.workspaces,
+      children: h(WorkspaceOverlay, { ...props, showConversation }),
+    }),
+  )
+}
+
+function WorkspaceOverlay(props: OverlayProps & { readonly showConversation: boolean }): ReactNode {
+  const { controls, showConversation, ...rest } = props
+  const hero = showConversation ? controls.hero() : undefined
   if (hero !== undefined) {
     return h(ChooserDialog, {
       key: 'chooser',
       initialQuery: controls.chooserQuery(),
       selectedId: hero.selectedId,
-      t: props.t,
-      useWorkspaces,
-      useSessions: useSessions as unknown as SnapshotHook<SessionCatalog>,
-      canAdd: hero.canAdd && props.addWorkspace !== undefined,
-      addWorkspace: props.addWorkspace,
-      useContextMenu: props.useContextMenu,
+      t: rest.t,
+      useWorkspaces: rest.useWorkspaces,
+      useSessions: rest.useSessions as unknown as SnapshotHook<SessionCatalog>,
+      canAdd: hero.canAdd && rest.addWorkspace !== undefined,
+      addWorkspace: rest.addWorkspace,
+      useContextMenu: rest.useContextMenu,
       onPick: controls.pickWorkspace,
       onClose: controls.close,
     })
   }
-  return h(NavigationDialog, { ...props, key: mode, mode })
+  return h(NavigationDialog, { ...rest, controls, key: 'workspaces', mode: 'workspaces' })
 }
 
 /** Both the search field's Enter key and the row button activate the same result. */

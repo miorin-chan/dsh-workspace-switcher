@@ -44,6 +44,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { ContextMenus, MenuActionView } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import { requestArchive } from '@miorin/dsh-session-list/archive'
 import { createHistorySearch } from '@miorin/dsh-session-list/search'
+import { getDialogManager } from '@miorin/dsh-dialog'
 import * as React from 'react'
 
 import { createGroupingPreferences } from './grouping'
@@ -69,7 +70,8 @@ export const inject = ['slots', 'locale', 'uiWorkspace', 'workspaces', 'remote',
 export function apply(ctx: Context): void {
   ctx.effect(() => registerLocale(ctx), `${NS}: locale`)
 
-  const controls = createSwitcherControls()
+  const controls = createSwitcherControls(getDialogManager())
+  ctx.effect(() => () => controls.dispose(), `${NS}: dialogs`)
   const groupingPreferences = createGroupingPreferences()
   const injected = heroInjection(ctx)
   const contextMenus: ContextMenus = ctx.contextMenus
