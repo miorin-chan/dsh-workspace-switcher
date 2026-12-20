@@ -5,25 +5,19 @@
  */
 import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { StateDotState } from '@deepseek-ai/dsh-client-ui-primitives'
+import { sessionActivity, type AttentionContext, type WaitingKind } from '@miorin/dsh-session-list/attention'
 
 type SessionId = SessionListState['ids'][number]
-type StatusCatalog = Pick<SessionListState, 'byId'> & Partial<Pick<SessionListState, 'projectionsBySession'>>
-
-/** Presentation fields used from the standard useSessionStatus snapshot. */
-export type SessionStatusSnapshot = ReadonlyMap<SessionId, {
-  readonly running: boolean | undefined
-  readonly pendingInteraction: { readonly kind: string } | undefined
-  readonly completionUnread: boolean
-}>
+type StatusCatalog = AttentionContext['list']
+export type SessionStatusSnapshot = AttentionContext['statuses']
 
 const PENDING_LABELS = {
   approval: ['status.waitingApproval', 'status.compact.approval'],
   'plan-review': ['status.planReview', 'status.compact.planReview'],
   question: ['status.waitingAnswer', 'status.compact.answer'],
-} as const
+} as const satisfies Record<WaitingKind, readonly [string, string]>
 
-type PendingKind = keyof typeof PENDING_LABELS
-type SessionStatusLabel = typeof PENDING_LABELS[PendingKind][number]
+type SessionStatusLabel = typeof PENDING_LABELS[WaitingKind][number]
   | 'status.subagentsRunning.one' | 'status.subagentsRunning.other'
   | 'status.running' | 'status.idle'
 
@@ -50,11 +44,7 @@ export function sessionStatuses(
   statuses: SessionStatusSnapshot,
   t: SessionStatusTranslate,
 ): readonly [SessionStatus, ...SessionStatus[]] {
-  const live = statuses.get(session.id)
-  const runningSubagentCount = catalog.projectionsBySession?.[session.id]?.values.subagentCatalog?.reduce(
-    (count, child) => count + ((statuses.get(child.id)?.running ?? catalog.byId[child.id]?.running) === true ? 1 : 0),
-    0,
-  ) ?? 0
+  const { runningSubagentCount, ownRunning, waiting, unread } = sessionActivity(session.id, catalog, statuses, session.running)
   const subagents: SessionStatus | undefined = runningSubagentCount === 0
     ? undefined
     : {
@@ -64,17 +54,16 @@ export function sessionStatuses(
       }),
     }
 
-  const pending = live?.pendingInteraction?.kind
-  if (pending === 'approval' || pending === 'plan-review' || pending === 'question') {
-    const [label, trailingLabel] = PENDING_LABELS[pending]
+  if (waiting !== undefined) {
+    const [label, trailingLabel] = PENDING_LABELS[waiting]
     const primary: SessionStatus = { state: 'warning', label: t(label), trailingLabel: t(trailingLabel) }
     return subagents === undefined ? [primary] : [primary, subagents]
   }
-  if (live?.running ?? session.running) {
+  if (ownRunning) {
     const primary: SessionStatus = { state: 'ongoing', label: t('status.running') }
     return subagents === undefined ? [primary] : [primary, subagents]
   }
   if (subagents !== undefined) return [subagents]
-  if (live?.completionUnread) return [{ state: 'done', label: completionUnreadLabel(t) }]
+  if (unread) return [{ state: 'done', label: completionUnreadLabel(t) }]
   return [{ state: 'idle', label: t('status.idle') }]
 }

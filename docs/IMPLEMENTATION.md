@@ -5,7 +5,7 @@
 
 ## 弹窗接入与数据来源
 
-切换器在构建时从 `@miorin/dsh-session-list` 引入 `catalog`、`search` 和 `archive` 三个无界面子入口。
+切换器在构建时从 `@miorin/dsh-session-list` 引入 `catalog`、`attention`、`search` 和 `archive` 四个无界面子入口。
 代码随客户端一起打包，切换器独立管理弹窗、快捷键、分组、排序与视图偏好。
 源码构建步骤见[中文说明](../README.zh.md)。
 
@@ -14,6 +14,10 @@
 - 工作区计数通过 `hasSessionRow` 排除侧边会话、子代理会话和缺失的成员，保留空白会话。
   工作区最近使用时间仍取所有成员的最新活动。
   会话导航和 `Ctrl+Tab` 最近记录使用 `isListedSession`，进一步排除空白会话。
+  `mainSessionId` 只记录主视图里实际访问的会话。
+  打开子代理不会把父会话记成一次访问。
+- `sessionActivity` 读取待处理状态、会话自身是否运行、运行中子代理数和未读状态。
+  仅子代理运行时，行上只显示子代理状态。
 - `Mod+K` 与工作区树的 `Mod+Shift+K` 弹窗在输入停顿 250 毫秒后，通过 `runSearchLanes` 并行查询正文和旧标题。
   切换器把自己的归档筛选映射为 `default`、`show` 或 `only`，并解包 `ctx.sessions.search(query, signal)` 的结果。
   正文最长等待五秒。`createHistorySearch` 每次查询时动态读取可选 Client 服务 `sessionTitleHistorySearch`，

@@ -8,7 +8,7 @@ import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/c
 import type { ContextMenuTarget, ContextMenuTriggerProps } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { PropsLocale, PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { WorkspaceId, WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
-import { isListedSession } from '@miorin/dsh-session-list/catalog'
+import { isListedSession, mainSessionId } from '@miorin/dsh-session-list/catalog'
 import type { HistorySearch } from '@miorin/dsh-session-list/search'
 import { ChooserDialog } from './chooser'
 import { ErrorBanner, SearchField, Skeleton } from './components'
@@ -20,7 +20,7 @@ import type { TranslateSeat } from './labels'
 import { relativeTime, shortenPath } from './model'
 import { workspaceMenuTarget } from './row-interaction'
 import {
-  buildNavigation, filterTree, flattenTree, initialExpansion, mainSessionId, searchSessions, stepNavigationIndex,
+  buildNavigation, filterTree, flattenTree, initialExpansion, searchSessions, stepNavigationIndex,
   type BranchRow, type NavigationCatalog, type NavigationRow, type SessionId, type SessionResult,
 } from './navigation-model'
 import type { createRecentSessions } from './recent-sessions'

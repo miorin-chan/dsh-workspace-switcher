@@ -912,6 +912,13 @@ test('session attention status precedes own activity and reports running subagen
   const session = { id: 'parent', running: true }
   const translate = (key, params) => params ? `${key}:${params.n}` : key
   const pending = { running: true, completionUnread: true, pendingInteraction: { kind: 'plan-review' } }
+  assert.deepEqual(sessionStatuses(session, catalog, new Map(), translate), [
+    { state: 'ongoing', label: 'status.running' },
+    { state: 'ongoing', label: 'status.subagentsRunning.one:1' },
+  ])
+  assert.deepEqual(sessionStatuses(session, catalog, new Map([['parent', { running: false }]]), translate), [
+    { state: 'ongoing', label: 'status.subagentsRunning.one:1' },
+  ])
   const statuses = new Map([['parent', pending]])
   assert.deepEqual(sessionStatuses(session, catalog, statuses, translate), [
     { state: 'warning', label: 'status.planReview', trailingLabel: 'status.compact.planReview' },

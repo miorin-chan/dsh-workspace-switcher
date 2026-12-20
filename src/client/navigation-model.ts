@@ -1,7 +1,7 @@
 import { WORKSPACES, WORKSPACE_TREE, type GroupBy } from './grouping'
 import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { WorkspaceId, WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
-import { isListedSession } from '@miorin/dsh-session-list/catalog'
+import { isListedSession, mainSessionId } from '@miorin/dsh-session-list/catalog'
 import type { SearchPage } from '@miorin/dsh-session-list/search'
 import { orderByRecency, reconcileManualOrder } from './session-order'
 import { FLAT_ORDER, UNGROUPED_ORDER, type ArchiveFilter, type OrderBy, type SessionOrders } from './view-preferences'
@@ -30,17 +30,11 @@ export interface WorkspaceBranch {
 }
 
 /**
- * folderPath, owningParentFolder, and mainSessionId are adapted from DeepSeek Harness dsh-v0.2.2-rc.5,
+ * folderPath and owningParentFolder are adapted from DeepSeek Harness dsh-v0.2.2-rc.5,
  * packages/client/ui-workspace/src/client/tree.ts. Copyright (c) 2026 DeepSeek.
  * Distributed under the MIT license in LICENSE.deepseek-harness.
  */
-export function mainSessionId(byId: NavigationCatalog['byId']): SessionId | undefined {
-  // Only an actual visit to the main conversation counts toward Ctrl+Tab history.
-  return Object.values(byId).find(({ retainedBy }) =>
-    'mainView' in retainedBy && typeof retainedBy.mainView === 'number' && retainedBy.mainView > 0)?.id
-}
-
-/** Normalize separators for comparison without interpreting POSIX backslashes as separators. */
+// Normalize separators for comparison without interpreting POSIX backslashes as separators.
 function folderPath(path: string): string {
   const windows = /^[A-Za-z]:[/\\]/.test(path) || path.startsWith('\\\\')
   return (windows ? path.replaceAll('\\', '/') : path).replace(/\/+$/, '')
