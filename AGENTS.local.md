@@ -10,12 +10,11 @@ Where the two conflict, this file wins.
 This bundle provides one behavior.
 Check whether new behavior belongs in its own bundle.
 
-## Workspace aggregate
+## Atlas integration
 
-This bundle belongs to `@miorin/dsh-atlas-workspace`.
-Keep its row id stable and coordinate new workspace-facing behavior
-with the aggregate's `aggregate.yml` and documentation.
-The aggregate and this bundle insert the same row id, so do not install both.
+This bundle installs independently and can be managed on demand via `@miorin/dsh-atlas-atlas`
+and `@miorin/dsh-atlas-profile`.
+Keep its row id stable.
 
 ## Project documentation
 
