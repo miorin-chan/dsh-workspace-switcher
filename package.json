@@ -26,6 +26,7 @@
     "LICENSE.dsh-session-list",
     "LICENSE.dsh-global-overlay",
     "cordis.patch.yml",
+    "atlas/settings.json",
     "locale/*.json",
     "icon.svg",
     "README.md",
