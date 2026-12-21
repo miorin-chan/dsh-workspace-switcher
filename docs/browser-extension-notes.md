@@ -1,6 +1,6 @@
 # 当前 DSH 接口核对
 
-已连接的 DSH 0.2.2-rc.5 将会话和工作区浏览器注册到 `sidebar.workspaces`。
+当前 DSH 将会话和工作区浏览器注册到 `sidebar.workspaces`。
 该插槽只向侧栏拥有者提供 `wide`、`expandSidebar` 和滚动绑定。
 客户端的 `renderSlot` 限定于声明者授权的子插槽。
 工作区包另外发布了 `workspace.picker`，可复用目录选择流程。
