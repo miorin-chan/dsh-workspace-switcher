@@ -40,14 +40,24 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
+import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
+import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type { ContextMenus, MenuActionView } from '@deepseek-ai/dsh-client-ui-context-menu/client'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { requestArchive } from '@miorin/dsh-session-list/archive'
 import { createHistorySearch } from '@miorin/dsh-session-list/search'
 import { getOverlayManager } from '@miorin/dsh-global-overlay'
 import * as React from 'react'
 
 import { createGroupingPreferences } from './grouping'
+import {
+  createHeaderButtonPreference,
+  HEADER_BUTTON_STORAGE_KEY,
+  HEADER_ORDER,
+  SwitcherHeaderPill,
+  SwitcherSettings,
+} from './header-button'
 import { NS } from './labels'
 import { buildRows, filterRows, relativeTime, shortenPath, toMillis, SHORTLIST } from './model'
 import { chooseSession, SwitcherOverlay, type NavigationActions } from './navigation'
@@ -59,6 +69,18 @@ import { createRecentSessions } from './recent-sessions'
 import { createSwitcherControls, installPreviousSessionShortcut, installSwitcherShortcuts } from './shortcuts'
 import { createViewPreferences, moveSession } from './view-preferences'
 import { placeWorkspacePopover, WorkspacePicker, type WorkspacePickerProps } from './view'
+
+const PACKAGE_NAME = '@miorin/dsh-workspace-switcher'
+const CONFIG_SLOT = 'plugins.bundle.config'
+const HEADER_UTILITIES_SLOT = 'conversation.session.header.utilities'
+
+function readableStorage(): Storage | undefined {
+  try {
+    return window.localStorage
+  } catch {
+    return undefined
+  }
+}
 
 /** Services this module needs before `apply` runs. */
 export const inject = ['slots', 'locale', 'uiWorkspace', 'workspaces', 'remote', 'sessions', 'shortcuts', 'contextMenus']
@@ -72,6 +94,17 @@ export function apply(ctx: Context): void {
 
   const controls = createSwitcherControls(getOverlayManager())
   ctx.effect(() => () => controls.dispose(), `${NS}: dialogs`)
+  const headerButton = createHeaderButtonPreference(readableStorage())
+  ctx.effect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === HEADER_BUTTON_STORAGE_KEY || event.key === null) headerButton.sync()
+    }
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('storage', onStorage)
+      return () => { window.removeEventListener('storage', onStorage) }
+    }
+    return () => {}
+  }, `${NS}: header button storage sync`)
   const groupingPreferences = createGroupingPreferences()
   const injected = heroInjection(ctx)
   const contextMenus: ContextMenus = ctx.contextMenus
@@ -101,7 +134,7 @@ export function apply(ctx: Context): void {
     name: 'shell.overlay', id: NS, locale: NS,
     inject: () => {
       const { localHost, pickDirectory, createWorkspace } = injected()
-      const hooks = { rowMenuTarget: contextMenus.active }
+      const hooks = { rowMenuTarget: contextMenus.active, headerButton }
       if (!localHost) return { ...actions, recent, hooks }
       return {
         ...actions, recent, hooks,
@@ -112,6 +145,19 @@ export function apply(ctx: Context): void {
       }
     },
   }, SwitcherOverlay)), `${NS}: shortcut overlay`)
+  ctx.effect(() => ctx.slots.inject(HEADER_UTILITIES_SLOT, () => ctx.slots.register({
+    name: HEADER_UTILITIES_SLOT,
+    id: NS,
+    order: HEADER_ORDER,
+    locale: NS,
+    inject: () => ({ controls, hooks: { headerButton } }),
+  }, SwitcherHeaderPill)), `${NS}: header button`)
+  ctx.effect(() => ctx.slots.inject(CONFIG_SLOT, () => ctx.slots.register({
+    name: CONFIG_SLOT,
+    key: PACKAGE_NAME,
+    locale: NS,
+  }, (props: PropsRuntime<typeof CONFIG_SLOT> & PropsLocale<typeof NS>) =>
+    React.createElement(SwitcherSettings, { ...props, headerButton }))), `${NS}: settings`)
   ctx.effect(() => installSwitcherShortcuts(ctx, controls), `${NS}: shortcuts`)
   ctx.effect(() => installPreviousSessionShortcut(ctx, recent), `${NS}: previous session shortcut`)
 
@@ -139,9 +185,14 @@ export function apply(ctx: Context): void {
 /** Helpers the offline tests drive directly. */
 export const __test = {
   SHORTLIST,
+  HEADER_ORDER,
+  HEADER_BUTTON_STORAGE_KEY,
   placeWorkspacePopover,
   createGroupingPreferences,
+  createHeaderButtonPreference,
   createViewPreferences,
+  SwitcherHeaderPill,
+  SwitcherSettings,
   moveSession,
   sessionStatuses,
   buildRows,

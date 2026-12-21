@@ -52,13 +52,21 @@ const ReactStub = {
   useState: value => [value, () => {}],
   useSyncExternalStore: (_subscribe, getSnapshot) => getSnapshot(),
 }
-const ReactDOMStub = { createPortal: () => null }
+const ReactDOMStub = { createPortal: (node) => node }
+const JsxStub = {
+  Fragment: ReactStub.Fragment,
+  jsx: (type, props) => ReactStub.createElement(type, props),
+  jsxs: (type, props) => ReactStub.createElement(type, props),
+}
 const plugin = registration.factory(name => (
-  name === 'react' ? ReactStub : name === 'react-dom' ? { default: ReactDOMStub }
+  name === 'react' ? ReactStub
+    : name === 'react/jsx-runtime' ? JsxStub
+    : name === 'react-dom' ? { default: ReactDOMStub }
     : name === '@deepseek-ai/dsh-client-ui-primitives' ? {} : assert.fail(`Unexpected runtime dependency: ${name}`)
 ))
 const {
   buildRows, filterRows, shortenPath, relativeTime, toMillis, SHORTLIST, placeWorkspacePopover,
+  HEADER_ORDER, HEADER_BUTTON_STORAGE_KEY, createHeaderButtonPreference,
   buildNavigation, chooseSession, filterTree, flattenTree, initialExpansion, remoteSearchQuery, searchSessions,
   startSearch, stepNavigationIndex,
   createGroupingPreferences, createViewPreferences, moveSession, sessionStatuses,
@@ -212,10 +220,12 @@ test('shadows the shipped hero picker at a lower priority', () => {
   const { ctx, effects, registrations } = fakeContext()
   plugin.apply(ctx)
 
-  assert.equal(registrations.length, 2)
+  assert.equal(registrations.length, 4)
   const hero = registrations.find(record => record.options.name === 'conversation.hero.workspace')
   const { options, component } = hero
   assert.ok(registrations.some(record => record.options.name === 'shell.overlay'))
+  assert.ok(registrations.some(record => record.options.name === 'conversation.session.header.utilities' && record.options.order === -50))
+  assert.ok(registrations.some(record => record.options.name === 'plugins.bundle.config' && record.options.key === '@miorin/dsh-workspace-switcher'))
   assert.equal(options.name, 'conversation.hero.workspace')
   assert.equal(options.priority, -1)
   assert.equal(options.locale, 'dsh-workspace-switcher')
@@ -1049,4 +1059,121 @@ test('row context menu button uses the 0.2.3 size row prop instead of className'
   assert.ok(call, 'contextMenu.button factory call should exist')
   assert.match(call[0], /\bsize:\s*'row'/)
   assert.doesNotMatch(call[0], /\bclassName\b/)
+})
+
+test('optional collapsed-sidebar header button defaults off, persists, and toggles the Mod+K sessions dialog', () => {
+  assert.equal(HEADER_ORDER, -50)
+  const backing = new Map()
+  const storage = {
+    getItem: key => backing.get(key) ?? null,
+    setItem: (key, value) => { backing.set(key, value) },
+  }
+  const pref = createHeaderButtonPreference(storage)
+  assert.equal(pref.getSnapshot(), false)
+
+  let notifications = 0
+  const unsub = pref.subscribe(() => { notifications += 1 })
+  assert.equal(pref.setEnabled(true), true)
+  assert.equal(pref.getSnapshot(), true)
+  assert.equal(backing.get(HEADER_BUTTON_STORAGE_KEY), 'true')
+  assert.equal(notifications, 1)
+
+  backing.set(HEADER_BUTTON_STORAGE_KEY, 'false')
+  pref.sync()
+  assert.equal(pref.getSnapshot(), false)
+  assert.equal(notifications, 2)
+  unsub()
+
+  const broken = createHeaderButtonPreference({
+    getItem: () => { throw new Error('denied') },
+    setItem: () => { throw new Error('denied') },
+  })
+  assert.equal(broken.getSnapshot(), false)
+  assert.equal(broken.setEnabled(true), false)
+  assert.equal(broken.getSnapshot(), true)
+
+  const makeEl = (type, props, ...children) => ({
+    type,
+    props: { ...(props ?? {}), ...(children.length === 1 ? { children: children[0] } : children.length > 1 ? { children } : {}) },
+  })
+  const findAll = (node, pred) => {
+    const out = []
+    const walk = item => {
+      if (!item || typeof item !== 'object') return
+      if (Array.isArray(item)) { for (const c of item) walk(c); return }
+      if (pred(item)) out.push(item)
+      if (typeof item.type === 'function') walk(item.type(item.props ?? {}))
+      else if (item.props?.children !== undefined) walk(item.props.children)
+    }
+    walk(node)
+    return out
+  }
+  const realReact = {
+    ...ReactStub,
+    createElement: makeEl,
+    useState: init => [typeof init === 'function' ? init() : init, () => {}],
+  }
+  const fakePrimitives = {
+    Switch: props => makeEl('input', { type: 'checkbox', ...props }),
+    Tooltip: props => makeEl('span', { 'data-tooltip': props.label }, props.children),
+    IconSearchOutlineRegular: props => makeEl('svg', props),
+    IconCheckOutlineRegular: props => makeEl('svg', props),
+    IconChevronRightOutlineRegular: props => makeEl('svg', props),
+    IconCloseOutlineRegular: props => makeEl('svg', props),
+    IconFolderCloseRegular: props => makeEl('svg', props),
+    IconFolderOpenOutlineRegular: props => makeEl('svg', props),
+    IconPlusOutlineRegular: props => makeEl('svg', props),
+    IconTriangleRightFillRegular: props => makeEl('svg', props),
+  }
+  const uiPlugin = registration.factory(name => (
+    name === 'react' ? realReact
+      : name === 'react/jsx-runtime' ? { Fragment: realReact.Fragment, jsx: makeEl, jsxs: makeEl }
+      : name === 'react-dom' ? { default: ReactDOMStub }
+      : name === '@deepseek-ai/dsh-client-ui-primitives' ? fakePrimitives
+      : assert.fail(`Unexpected runtime dependency: ${name}`)
+  ))
+  const { ctx, effects, registrations } = fakeContext()
+  uiPlugin.apply(ctx)
+  try {
+    const configReg = registrations.find(r => r.options.name === 'plugins.bundle.config')
+    const headerReg = registrations.find(r => r.options.name === 'conversation.session.header.utilities')
+    assert.ok(configReg && headerReg)
+
+    // Summary view renders nothing; page view renders the Switch toggle (default off).
+    assert.equal(findAll(configReg.component({ view: 'summary', t: String }), el => el.props?.['data-dsh-wsp-header-button-setting'] !== undefined).length, 0)
+    const settingsTree = configReg.component({ view: 'page', t: String })
+    const switchEl = findAll(settingsTree, el => el.type === 'input' && el.props?.type === 'checkbox')[0]
+    assert.ok(switchEl)
+    assert.equal(switchEl.props.checked, false)
+
+    const injected = headerReg.options.inject()
+    const headerProps = {
+      controls: injected.controls,
+      useHeaderButton: sel => sel(injected.hooks.headerButton.getSnapshot()),
+      t: String,
+    }
+    const prevDoc = globalThis.document
+    globalThis.document = {
+      activeElement: null,
+      querySelector: selector => (selector === '[data-sidebar-collapsed]' ? {} : null),
+    }
+    try {
+      // Off by default -> no header button even while collapsed.
+      assert.equal(findAll(headerReg.component(headerProps), el => el.props?.['data-dsh-workspace-switcher-button'] !== undefined).length, 0)
+
+      // Enable via settings switch -> button appears while collapsed and toggles 'sessions' modal.
+      switchEl.props.onChange(true)
+      const btn = findAll(headerReg.component(headerProps), el => el.props?.['data-dsh-workspace-switcher-button'] !== undefined)[0]
+      assert.ok(btn)
+      assert.equal(injected.controls.getSnapshot(), null)
+      btn.props.onClick()
+      assert.equal(injected.controls.getSnapshot(), 'sessions')
+      btn.props.onClick()
+      assert.equal(injected.controls.getSnapshot(), null)
+    } finally {
+      globalThis.document = prevDoc
+    }
+  } finally {
+    for (const { dispose } of effects.reverse()) dispose()
+  }
 })

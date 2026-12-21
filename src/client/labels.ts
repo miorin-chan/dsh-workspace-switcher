@@ -87,6 +87,10 @@ export type LabelKey =
   | 'expandBranch'
   | 'collapseBranch'
   | 'loadingList'
+  | 'settings.section'
+  | 'settings.headerButton'
+  | 'settings.headerButtonHint'
+  | 'headerButton.tooltip'
 
 /** One locale's complete dictionary. */
 export type LabelDict = Record<LabelKey, string>
@@ -167,6 +171,10 @@ const en: LabelDict = {
   expandBranch: "Expand",
   collapseBranch: "Collapse",
   loadingList: "Loading list…",
+  "settings.section": "Workspace switcher",
+  "settings.headerButton": "Show header button when sidebar is collapsed",
+  "settings.headerButtonHint": "Adds a quick button at the leading edge of the right conversation header to open the Mod+K switcher dialog.",
+  "headerButton.tooltip": "Search sessions and workspaces",
 }
 
 const zh: LabelDict = {
@@ -242,6 +250,10 @@ const zh: LabelDict = {
   expandBranch: "展开",
   collapseBranch: "折叠",
   loadingList: "正在加载列表…",
+  "settings.section": "工作区切换器",
+  "settings.headerButton": "合起侧栏时在标题栏右侧显示按钮",
+  "settings.headerButtonHint": "左侧栏合起时在标题栏右侧按钮最左侧显示快捷按钮，点击直接打开会话切换浮窗（Mod+K）。",
+  "headerButton.tooltip": "搜索会话与工作区",
 }
 
 const ja: LabelDict = {
@@ -317,6 +329,10 @@ const ja: LabelDict = {
   expandBranch: "展開",
   collapseBranch: "折りたたむ",
   loadingList: "一覧を読み込んでいます…",
+  "settings.section": "ワークスペーススイッチャー",
+  "settings.headerButton": "サイドバー折りたたみ時にヘッダーボタンを表示",
+  "settings.headerButtonHint": "左サイドバーを折りたたんでいる間、会話ヘッダー右側の先頭に Mod+K 切り替えボタンを表示します。",
+  "headerButton.tooltip": "セッションとワークスペースを検索",
 }
 
 const de: LabelDict = {
@@ -392,6 +408,10 @@ const de: LabelDict = {
   expandBranch: "Ausklappen",
   collapseBranch: "Einklappen",
   loadingList: "Liste wird geladen…",
+  "settings.section": "Arbeitsbereich-Umschalter",
+  "settings.headerButton": "Schaltfläche in der Kopfzeile bei eingeklappter Seitenleiste",
+  "settings.headerButtonHint": "Zeigt bei eingeklappter Seitenleiste links neben den rechten Kopfzeilen-Schaltflächen eine Taste für den Mod+K-Dialog.",
+  "headerButton.tooltip": "Sitzungen und Arbeitsbereiche durchsuchen",
 }
 
 const es: LabelDict = {
@@ -467,6 +487,10 @@ const es: LabelDict = {
   expandBranch: "Expandir",
   collapseBranch: "Contraer",
   loadingList: "Cargando lista…",
+  "settings.section": "Selector de espacios de trabajo",
+  "settings.headerButton": "Mostrar botón en el encabezado al plegar la barra lateral",
+  "settings.headerButtonHint": "Muestra al inicio de los botones derechos del encabezado un botón rápido para abrir el diálogo Mod+K.",
+  "headerButton.tooltip": "Buscar sesiones y espacios de trabajo",
 }
 
 const fr: LabelDict = {
@@ -542,6 +566,10 @@ const fr: LabelDict = {
   expandBranch: "Développer",
   collapseBranch: "Replier",
   loadingList: "Chargement de la liste…",
+  "settings.section": "Sélecteur d’espaces de travail",
+  "settings.headerButton": "Afficher le bouton dans l’en-tête lorsque la barre latérale est repliée",
+  "settings.headerButtonHint": "Ajoute un bouton à gauche des boutons de droite de l’en-tête pour ouvrir la boîte de dialogue Mod+K.",
+  "headerButton.tooltip": "Rechercher des sessions et espaces de travail",
 }
 
 const pt: LabelDict = {
@@ -617,6 +645,10 @@ const pt: LabelDict = {
   expandBranch: "Expandir",
   collapseBranch: "Recolher",
   loadingList: "Carregando lista…",
+  "settings.section": "Alternador de áreas de trabalho",
+  "settings.headerButton": "Mostrar botão no cabeçalho com a barra lateral recolhida",
+  "settings.headerButtonHint": "Mostra no início dos botões direitos do cabeçalho um botão rápido para abrir a janela Mod+K.",
+  "headerButton.tooltip": "Pesquisar sessões e áreas de trabalho",
 }
 
 const ru: LabelDict = {
@@ -692,6 +724,10 @@ const ru: LabelDict = {
   expandBranch: "Развернуть",
   collapseBranch: "Свернуть",
   loadingList: "Загрузка списка…",
+  "settings.section": "Переключатель рабочих пространств",
+  "settings.headerButton": "Показывать кнопку в заголовке при свёрнутой панели",
+  "settings.headerButtonHint": "Добавляет кнопку слева от правых кнопок заголовка для открытия окна переключения Mod+K.",
+  "headerButton.tooltip": "Поиск сеансов и рабочих пространств",
 }
 
 /** The runtime dictionaries: every locale this bundle ships. */

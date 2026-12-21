@@ -24,6 +24,9 @@ Search and switch sessions, browse the workspace tree, or choose a folder for a 
 - Right-click a row or press `Shift+F10` in the workspace tree or chooser to open its action menu.
   In the tree, you can also click `…`.
   **Add workspace** uses the local Host picker.
+- Optional right-header button: in the plugin detail settings,
+  enable **Show header button when sidebar is collapsed** (off by default) to place a compact `Mod+K` button
+  at the leading edge of the right conversation header while the left sidebar is collapsed.
 
 Requires DeepSeek Harness `>=0.3.0-alpha.1 <0.3.1-0`. Install `@miorin/dsh-workspace-switcher` on its own,
 enable it via **Atlas Modular Improvement Plan** (`@miorin/dsh-atlas-atlas`),

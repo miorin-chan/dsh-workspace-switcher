@@ -14,8 +14,14 @@
   弹窗消费 DSH 的工作区与会话快照、实时会话状态、消息内容搜索与导航能力，同时保留内置侧栏使用自身组件与扩展贡献；
   两者共享官方最新祖先工作区树归属算法（含 UNC 共享根与同路径别名）。
 - 所有受管浮层共用 `dsh-global-overlay` 快捷键模态作用域（`OVERLAY_MODAL`），`sidebar` 与它一起列入快捷键允许的模态。
-  切换器不再硬编码中控台的弹窗 ID；中控台弹窗打开时两个快捷键照常生效并替换当前弹窗。
+  切换器不再硬编码中控台的弹窗 ID；中控台、会话状态或常驻会话浮窗打开时两个快捷键与标题栏按钮照常生效并替换当前弹窗。
   焦点由共享管理器记录并在回到无弹窗状态时恢复；归档会话查看器接手时使用不恢复焦点的关闭方式。
+- 可选标题栏右侧按钮位于 `src/client/header-button.ts`：
+  通过 `plugins.bundle.config` 提供 `KnobsPanel` 开关（`dsh.workspace-switcher.header-button.v1`，
+  默认关闭，跨标签页经 `storage` 事件同步）。
+  开启且左侧栏合起时，普通会话挂载在 `conversation.session.header.utilities`（`order: -50`），空白 Hero 页通
+  过 `@miorin/dsh-sidebar-anchors` 的 `useBlankHeaderAnchor` 在 `[data-conversation-header-corner]` 左侧排队回退；
+  点击调用 `controls.toggle('sessions')`。
 - 工作区计数通过 `hasSessionRow` 排除侧边会话、子代理会话和缺失的成员，保留空白会话。
   工作区最近使用时间仍取所有成员的最新活动。
   会话导航和 `Ctrl+Tab` 最近记录使用 `isListedSession`，进一步排除空白会话。

@@ -16,6 +16,7 @@ import { ErrorBanner, SearchField, Skeleton } from './components'
 import { SwitcherDialog, trapTab } from './dialog'
 import { DisclosureGlyph, FolderGlyph, OpenFolderGlyph } from './glyphs'
 import { GroupingMenu } from './grouping-menu'
+import { SwitcherBlankHeaderPill } from './header-button'
 import { FLAT, WORKSPACES, WORKSPACE_TREE, isGrouping, type GroupBy, type createGroupingPreferences } from './grouping'
 import type { TranslateSeat } from './labels'
 import { relativeTime, shortenPath } from './model'
@@ -59,6 +60,7 @@ interface OverlayProps extends NavigationActions, PropsRenderFactories,
   readonly recent: ReturnType<typeof createRecentSessions>
   readonly useSessionAccess: SessionActionAccess
   readonly useRowMenuTarget: SnapshotHook<ContextMenuTarget | null>
+  readonly useHeaderButton?: SnapshotHook<boolean> | undefined
   readonly useWorkspaces: SnapshotHook<WorkspaceSnapshot>
   readonly useSessions: SnapshotHook<NavigationCatalog & Partial<Pick<SessionListState, 'projectionsBySession'>>>
   readonly useSessionStatus: SnapshotHook<SessionStatusSnapshot>
@@ -77,6 +79,9 @@ export function SwitcherOverlay(props: OverlayProps): ReactNode {
     recent.observe(current, id => isListedSession(catalog[id]) && !archivedIds.has(id))
   }, [recent, current, catalog, archived])
   return h(React.Fragment, null,
+    props.useHeaderButton !== undefined
+      ? h(SwitcherBlankHeaderPill, { key: 'blank-header', controls, t: props.t, useHeaderButton: props.useHeaderButton })
+      : null,
     h(OverlayOutlet, {
       key: 'sessions',
       overlay: controls.dialogs.sessions,
