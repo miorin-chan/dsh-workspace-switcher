@@ -1,6 +1,6 @@
 /**
  * Adapted from Rows.tsx in DSH 0.2.2-rc.5.
- * Copyright (c) 2026 DeepSeek. MIT License, see ../../LICENSE.deepseek-harness.
+ * Copyright (c) 2026 DeepSeek. MIT License, see ../../THIRD-PARTY-NOTICES.md.
  */
 import { useEffect, useMemo, useRef } from 'react'
 import type { RefObject } from 'react'

@@ -567,7 +567,7 @@ function sessionDropHalf(event: React.DragEvent<HTMLButtonElement>): DropHalf {
 
 /**
  * Adapted from ProjectRow in @deepseek-ai/dsh-client-ui-workspace 0.2.2-rc.5, src/client/rows/Rows.tsx.
- * Copyright (c) 2026 DeepSeek. MIT License, see ../../LICENSE.deepseek-harness.
+ * Copyright (c) 2026 DeepSeek. MIT License, see ../../THIRD-PARTY-NOTICES.md.
  */
 function WorkspaceNewSessionAction({ workspaceId, name, rowId, t, buttonRef, useWorkspaceAccess, onStart }: {
   readonly workspaceId: WorkspaceId

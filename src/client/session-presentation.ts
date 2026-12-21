@@ -1,7 +1,7 @@
 /**
  * Adapted from @deepseek-ai/dsh-client-ui-workspace 0.2.2-rc.5,
  * src/client/rows/Rows.tsx (sessionStatuses) and src/client/tree.ts (live status derivation).
- * Copyright (c) 2026 DeepSeek. MIT License, see ../../LICENSE.deepseek-harness.
+ * Copyright (c) 2026 DeepSeek. MIT License, see ../../THIRD-PARTY-NOTICES.md.
  */
 import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { StateDotState } from '@deepseek-ai/dsh-client-ui-primitives'

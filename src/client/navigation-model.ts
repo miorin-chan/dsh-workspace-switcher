@@ -32,7 +32,7 @@ export interface WorkspaceBranch {
 /**
  * folderPath and owningParentFolder are adapted from DeepSeek Harness dsh-v0.2.2-rc.5,
  * packages/client/ui-workspace/src/client/tree.ts. Copyright (c) 2026 DeepSeek.
- * Distributed under the MIT license in LICENSE.deepseek-harness.
+ * Distributed under the MIT license in THIRD-PARTY-NOTICES.md.
  */
 // Normalize separators for comparison without interpreting POSIX backslashes as separators.
 function folderPath(path: string): string {

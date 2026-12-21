@@ -1,7 +1,7 @@
 /**
  * Session ordering helpers from DeepSeek Harness dsh-v0.2.2-rc.5,
  * packages/client/ui-workspace/src/client/tree.ts. Copyright (c) 2026 DeepSeek.
- * Distributed under the MIT license in LICENSE.deepseek-harness.
+ * Distributed under the MIT license in THIRD-PARTY-NOTICES.md.
  */
 import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
