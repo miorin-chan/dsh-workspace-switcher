@@ -1,6 +1,6 @@
 import * as React from 'react'
 import type { ReactNode, Ref } from 'react'
-import { DIALOG_MODAL } from '@miorin/dsh-dialog'
+import { OVERLAY_MODAL } from '@miorin/dsh-global-overlay'
 import type { TranslateSeat } from './labels'
 import { CloseGlyph } from './glyphs'
 import { createPortal } from './portal'
@@ -69,7 +69,7 @@ export function SwitcherDialog({
         'aria-modal': true,
         'aria-labelledby': titleId,
         'aria-busy': busy || undefined,
-        'data-shortcut-modal': DIALOG_MODAL,
+        'data-shortcut-modal': OVERLAY_MODAL,
         onMouseDown: (event: React.MouseEvent<HTMLDivElement>) => event.stopPropagation(),
         onKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => onKeyDown(event),
       },

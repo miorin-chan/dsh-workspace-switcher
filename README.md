@@ -29,16 +29,16 @@ Requires DeepSeek Harness `>=0.3.0-alpha.1 <0.3.1-0`.
 Enable the switcher in **Workspace Modular Improvement Plan** (`@miorin/dsh-atlas-workspace`)
 or install it separately by selecting the built plugin directory in **Plugins → Add plugin**.
 Install only one of the two bundles.
-The shared session list and dialog helpers ship inside the switcher.
+The shared session list and overlay helpers ship inside the switcher.
 
 ## Build from source
 
-Use Node.js 22.18 or newer and pnpm. Keep the shared libraries at `../../packages/dsh-dialog`
+Use Node.js 22.18 or newer and pnpm. Keep the shared libraries at `../../packages/dsh-global-overlay`
 and `../../packages/dsh-session-list` relative to this directory.
 Run all three commands from the plugin directory to prepare the libraries and build the switcher.
 
 ```sh
-pnpm --dir ../../packages/dsh-dialog install --frozen-lockfile
+pnpm --dir ../../packages/dsh-global-overlay install --frozen-lockfile
 pnpm --dir ../../packages/dsh-session-list install --frozen-lockfile
 pnpm install --frozen-lockfile
 ```

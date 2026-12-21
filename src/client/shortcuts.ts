@@ -1,6 +1,6 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-shortcuts/client'
-import { DIALOG_MODAL, type DialogHandle, type DialogManager } from '@miorin/dsh-dialog'
+import { OVERLAY_MODAL, type OverlayHandle, type OverlayManager } from '@miorin/dsh-global-overlay'
 import { NS } from './labels'
 import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { WorkspacePickerProps } from './view'
@@ -12,8 +12,8 @@ export const SWITCHER_DIALOG_IDS = {
   workspaces: 'dsh-workspace-switcher:workspaces',
 } as const
 export interface SwitcherDialogs {
-  readonly sessions: DialogHandle
-  readonly workspaces: DialogHandle
+  readonly sessions: OverlayHandle
+  readonly workspaces: OverlayHandle
 }
 
 type HeroProps = Pick<WorkspacePickerProps, 'onPick' | 'onClose' | 'selectedId' | 'anchorRef'>
@@ -23,7 +23,7 @@ type HeroPicker = HeroProps & {
   readonly focusTrigger: () => void
 }
 
-export function createSwitcherControls(manager: DialogManager) {
+export function createSwitcherControls(manager: OverlayManager) {
   let heroQuery = ''
   let heroCanAdd = false
   let chooserQuery = ''
@@ -101,7 +101,7 @@ type CommandEntry = { resolve: ShortcutCommand['resolve']; modals: ShortcutComma
 
 function allowed({ modal, region }: ShortcutContext): boolean {
   return region !== 'terminal'
-    && (modal === null || modal === 'sidebar' || modal === DIALOG_MODAL)
+    && (modal === null || modal === 'sidebar' || modal === OVERLAY_MODAL)
 }
 
 export function installSwitcherShortcuts(ctx: Context, controls: ReturnType<typeof createSwitcherControls>): () => void {
@@ -133,7 +133,7 @@ export function installSwitcherShortcuts(ctx: Context, controls: ReturnType<type
       const result = original.call(command, context)
       return result.status === 'handled' ? open(context) : result
     }
-    const switcherModals = [...new Set([...modals, DIALOG_MODAL])]
+    const switcherModals = [...new Set([...modals, OVERLAY_MODAL])]
     command.resolve = wrap
     wiredCommand = command
     unwire = () => {
@@ -159,7 +159,7 @@ export function installSwitcherShortcuts(ctx: Context, controls: ReturnType<type
         'desktop:macos': shifted, 'desktop:windows': shifted, 'desktop:linux': shifted,
         'web:macos': shifted, 'web:windows': shifted,
       },
-      regions: ['page', 'editable'], modals: ['sidebar', DIALOG_MODAL], resolve: resolve('workspaces'),
+      regions: ['page', 'editable'], modals: ['sidebar', OVERLAY_MODAL], resolve: resolve('workspaces'),
     }))
   } catch (error) {
     console.warn('workspace-switcher: workspace shortcut could not be registered', error)

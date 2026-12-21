@@ -47,9 +47,9 @@ importers:
       '@deepseek-ai/dsh-client-ui-workspace':
         specifier: 0.3.0-rc.4
         version: 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)
-      '@miorin/dsh-dialog':
-        specifier: link:../../packages/dsh-dialog
-        version: link:../../packages/dsh-dialog
+      '@miorin/dsh-global-overlay':
+        specifier: link:../../packages/dsh-global-overlay
+        version: link:../../packages/dsh-global-overlay
       '@miorin/dsh-session-list':
         specifier: link:../../packages/dsh-session-list
         version: link:../../packages/dsh-session-list

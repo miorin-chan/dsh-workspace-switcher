@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import { Context } from '@deepseek-ai/cordis'
-import { getDialogManager } from '@miorin/dsh-dialog'
+import { getOverlayManager } from '@miorin/dsh-global-overlay'
 import { CSS } from '../src/client/styles.ts'
 
 const pendingEffects = new Set<() => void>()
@@ -364,7 +364,7 @@ test('routes sidebar search to the switcher and restores the owner on reload and
   let sidebarCalls = 0
   const original = () => ({ status: 'handled', run: () => { sidebarCalls++ } })
   const search = { id: 'session.search', modals: ['sidebar'], resolve: original }
-  const manager = getDialogManager()
+  const manager = getOverlayManager()
   const other = manager.register('test-activity-dialog')
   const unregister = ctx.shortcuts.register(search)
   plugin.apply(ctx)
@@ -376,17 +376,17 @@ test('routes sidebar search to the switcher and restores the owner on reload and
   search.resolve(page).run()
   assert.equal(controls.getSnapshot(), 'sessions')
   assert.equal(sidebarCalls, 0)
-  assert.ok(search.modals.includes('dsh-dialog'))
-  tree.resolve({ ...page, modal: 'dsh-dialog' }).run()
+  assert.ok(search.modals.includes('dsh-global-overlay'))
+  tree.resolve({ ...page, modal: 'dsh-global-overlay' }).run()
   assert.equal(controls.getSnapshot(), 'workspaces')
   // Another dialog in the shared scope is replaced by the switcher.
-  assert.ok(tree.modals.includes('dsh-dialog'))
+  assert.ok(tree.modals.includes('dsh-global-overlay'))
   other.open()
   assert.equal(controls.getSnapshot(), null)
-  search.resolve({ ...page, modal: 'dsh-dialog' }).run()
+  search.resolve({ ...page, modal: 'dsh-global-overlay' }).run()
   assert.equal(controls.getSnapshot(), 'sessions')
   assert.equal(other.isOpen(), false)
-  tree.resolve({ ...page, modal: 'dsh-dialog' }).run()
+  tree.resolve({ ...page, modal: 'dsh-global-overlay' }).run()
   assert.equal(controls.getSnapshot(), 'workspaces')
   assert.equal(tree.resolve({ ...page, modal: 'other' }).status, 'pass')
   assert.equal(tree.resolve({ ...page, region: 'terminal' }).status, 'pass')

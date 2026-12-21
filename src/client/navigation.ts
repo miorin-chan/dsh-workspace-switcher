@@ -10,7 +10,7 @@ import type { PropsLocale, PropsRenderFactories, PropsRuntime } from '@deepseek-
 import type { WorkspaceId, WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import { isListedSession, mainSessionId } from '@miorin/dsh-session-list/catalog'
 import type { HistorySearch } from '@miorin/dsh-session-list/search'
-import { DialogOutlet } from '@miorin/dsh-dialog'
+import { OverlayOutlet } from '@miorin/dsh-global-overlay'
 import { ChooserDialog } from './chooser'
 import { ErrorBanner, SearchField, Skeleton } from './components'
 import { SwitcherDialog, trapTab } from './dialog'
@@ -77,14 +77,14 @@ export function SwitcherOverlay(props: OverlayProps): ReactNode {
     recent.observe(current, id => isListedSession(catalog[id]) && !archivedIds.has(id))
   }, [recent, current, catalog, archived])
   return h(React.Fragment, null,
-    h(DialogOutlet, {
+    h(OverlayOutlet, {
       key: 'sessions',
-      dialog: controls.dialogs.sessions,
+      overlay: controls.dialogs.sessions,
       children: h(NavigationDialog, { ...props, key: 'sessions', mode: 'sessions' }),
     }),
-    h(DialogOutlet, {
+    h(OverlayOutlet, {
       key: 'workspaces',
-      dialog: controls.dialogs.workspaces,
+      overlay: controls.dialogs.workspaces,
       children: h(WorkspaceOverlay, { ...props, showConversation }),
     }),
   )

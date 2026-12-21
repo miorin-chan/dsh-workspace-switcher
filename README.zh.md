@@ -22,16 +22,16 @@
 需要 DeepSeek Harness `>=0.3.0-alpha.1 <0.3.1-0`。
 可在 **工作区模块化改良计划**（`@miorin/dsh-atlas-workspace`）中启用切换器，
 也可在 **插件 → 添加插件** 中选择构建好的插件目录单独安装。
-两者请勿同时安装。切换器已包含所需的共享会话列表与弹窗协调代码，无需另装共享库。
+两者请勿同时安装。切换器已包含所需的共享会话列表与全局浮层协调代码，无需另装共享库。
 
 ## 从源码构建
 
 使用 Node.js 22.18 或更新版本和 pnpm。
-共享库源码应位于相对本目录的 `../../packages/dsh-dialog` 与 `../../packages/dsh-session-list`。
+共享库源码应位于相对本目录的 `../../packages/dsh-global-overlay` 与 `../../packages/dsh-session-list`。
 在插件目录依次运行以下命令，先准备共享库，再构建切换器。
 
 ```sh
-pnpm --dir ../../packages/dsh-dialog install --frozen-lockfile
+pnpm --dir ../../packages/dsh-global-overlay install --frozen-lockfile
 pnpm --dir ../../packages/dsh-session-list install --frozen-lockfile
 pnpm install --frozen-lockfile
 ```
