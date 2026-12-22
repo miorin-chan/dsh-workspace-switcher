@@ -192,6 +192,7 @@ export function SwitcherSettings({ view, t, headerButton }: ConfigProps): ReactN
   return h(KnobsPanel, {
     scope: '@miorin/dsh-workspace-switcher',
     heading: t('settings.section'),
+    note: t('localOnly'),
     'data-dsh-workspace-switcher-settings': '',
     children: h(KnobRow, {
       'data-dsh-wsp-header-button-setting': '',

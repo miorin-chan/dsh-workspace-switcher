@@ -9,6 +9,7 @@
 // View-options labels and archive terminology adapted from src/client/locales.ts
 // in @deepseek-ai/dsh-client-ui-workspace 0.2.2-rc.5 (MIT, Copyright (c) 2026 DeepSeek).
 import type {} from '@deepseek-ai/dsh-client-ui-slots'
+import { withKnobsLabels } from '@miorin/dsh-plugin-knobs-ui'
 
 /** Locale registration namespace of this bundle. */
 export const NS = 'dsh-workspace-switcher'
@@ -91,9 +92,10 @@ export type LabelKey =
   | 'settings.headerButton'
   | 'settings.headerButtonHint'
   | 'headerButton.tooltip'
+  | 'localOnly'
 
-/** One locale's complete dictionary. */
-export type LabelDict = Record<LabelKey, string>
+/** One locale's own dictionary; `localOnly` comes from the shared settings package. */
+export type LabelDict = Record<Exclude<LabelKey, 'localOnly'>, string>
 
 /** Locale seat this bundle's dictionary resolves through. */
 export type TranslateSeat = (key: LabelKey, params?: Record<string, unknown>) => string
@@ -731,7 +733,7 @@ const ru: LabelDict = {
 }
 
 /** The runtime dictionaries: every locale this bundle ships. */
-export const LABELS = { en, zh, ja, de, es, fr, pt, ru } satisfies Record<string, LabelDict>
+export const LABELS = withKnobsLabels({ en, zh, ja, de, es, fr, pt, ru } satisfies Record<string, LabelDict>)
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
