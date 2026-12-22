@@ -1,3 +1,3 @@
-![Workspace search showing four results in the Chinese interface](assets/screenshots/main-light.png)
+![Searching sessions in the workspace switcher](assets/screenshots/main-en-light.png)
 
-[Read the usage guide](https://github.com/miorin-chan/dsh-workspace-switcher/blob/main/README.md)
+[View user guide](https://github.com/miorin-chan/dsh-workspace-switcher/blob/main/README.md)
