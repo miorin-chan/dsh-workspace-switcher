@@ -28,9 +28,7 @@ Search and switch sessions, browse the workspace tree, or choose a folder for a 
   enable **Show header button when sidebar is collapsed** (off by default) to place a compact `Mod+K` button
   at the leading edge of the right conversation header while the left sidebar is collapsed.
 
-Install `@miorin/dsh-workspace-switcher` on its own,
-enable it via **Atlas Modular Improvement Plan** (`@miorin/dsh-atlas-atlas`),
-or select the built plugin directory in **Plugins → Add plugin**.
+Install `@miorin/dsh-workspace-switcher`, or select the built plugin directory in **Plugins → Add plugin**.
 The shared session list and overlay helpers ship inside the switcher.
 
 ## Build from source
