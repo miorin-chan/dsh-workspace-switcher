@@ -7,9 +7,8 @@
 - **Mod+K**（macOS / Windows Web 版也可用 **Mod+Alt+K**）按标题、工作区、路径、
   会话 ID 及消息正文（随 DSH 部署设置）检索最近会话。
   启用会话标题历史插件后，两个浏览快捷键还能搜索旧标题，无需等待正文搜索完成。
-- **Mod+Shift+K** 在正常对话里打开工作区树（聚焦工作区按空格展开/折叠、按回车新建会话）；
-  在新会话页，工作区标签的 **全部 N 个** 和 **Mod+Shift+K** 打开扁平 chooser，
-  显示最近使用、会话数和总数，选中后决定新会话从哪里开始。
+- **Mod+Shift+K** 在正常对话里打开工作区树（聚焦工作区按空格展开/折叠、按回车新建会话）；在新会话页，
+  工作区标签的 **全部 N 个** 和 **Mod+Shift+K** 打开扁平选择器，显示最近使用、会话数和总数，选中后决定新会话从哪里开始。
   会话、工作区与中控台弹窗共用同一个位置：按另一个弹窗的快捷键会切换到它，同一时刻只显示一个弹窗。
 - **Ctrl+Tab** 在当前窗口的最近会话间往返切换（默认绑定于 macOS / Windows 桌面端，可在 **设置 → 快捷键** 调整）。
 - 在平铺会话或工作区树中，通过 **视图选项** 切换分组、排序与归档筛选。
@@ -41,7 +40,7 @@ pnpm install --frozen-lockfile
 **工作区选择器**
 
 <picture> <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/main-dark.png"> <img
-width="576" alt="工作区 chooser，显示四条工作区搜索结果" src="docs/assets/screenshots/main-light.png"> </picture>
+width="576" alt="工作区选择器，显示四条工作区搜索结果" src="docs/assets/screenshots/main-light.png"> </picture>
 
 **新会话入口**
 
