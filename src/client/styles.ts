@@ -242,7 +242,6 @@ export const CSS = `
   animation: none;
 }
 .wsp-recent-list { padding-block-start: 4px; outline: none; }
-.wsp-recent-list:focus { outline: none; }
 .wsp-recent-hint {
   flex: 1; min-width: 0;
   font-size: 12px; line-height: 18px;
@@ -455,7 +454,6 @@ export const CSS = `
   animation: none;
 }
 .wsp-recent-list { padding-block-start: 4px; outline: none; }
-.wsp-recent-list:focus { outline: none; }
 .wsp-recent-hint {
   flex: 1; min-width: 0;
   font-size: 12px; line-height: 18px;

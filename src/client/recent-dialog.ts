@@ -36,27 +36,18 @@ export function RecentSessionDialog({
   const [now] = React.useState(Date.now)
 
   const ids = selection?.ids
-  const { rowsById, currentId } = React.useMemo(() => {
-    if (ids === undefined) return { rowsById: new Map(), currentId: undefined }
-    const built = buildNavigation(
-      workspaces,
-      { ...sessions, ids: [...ids] },
-      t('defaultName'),
-      t('untitledSession'),
-    )
+  const { visibleRows, currentId } = React.useMemo(() => {
+    if (ids === undefined) return { visibleRows: [], currentId: undefined }
+    const built = buildNavigation(workspaces, { ...sessions, ids: [...ids] }, t('defaultName'), t('untitledSession'))
+    const byId = new Map(built.sessions.map(row => [row.id, row]))
     return {
-      rowsById: new Map(built.sessions.map(row => [row.id, row])),
+      visibleRows: ids.flatMap(id => {
+        const row = byId.get(id)
+        return row === undefined ? [] : [row]
+      }),
       currentId: built.currentId,
     }
   }, [ids, workspaces, sessions, t])
-
-  const visibleRows = React.useMemo(() => {
-    if (ids === undefined) return []
-    return ids.flatMap(id => {
-      const row = rowsById.get(id)
-      return row === undefined ? [] : [row]
-    })
-  }, [ids, rowsById])
 
   const activeId = selection?.ids[selection.index]
   const activePosition = visibleRows.findIndex(row => row.id === activeId)
@@ -77,29 +68,9 @@ export function RecentSessionDialog({
 
   const instructionsId = `${listId}-instructions`
   const optionId = (i: number) => `${listId}-${i}`
-
+  // Escape, Enter, and Arrows are handled in capture phase by `shortcuts.ts` so they also work before reveal.
   const onKeyDown: React.KeyboardEventHandler<HTMLDivElement> = event => {
-    if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229) return
-    if (event.key === 'Escape') {
-      event.preventDefault()
-      event.stopPropagation()
-      recent.cancel()
-      return
-    }
-    if (event.target === listRef.current && event.key === 'Enter') {
-      event.preventDefault()
-      event.stopPropagation()
-      recent.confirm()
-      return
-    }
-    if (event.target === listRef.current && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
-      event.preventDefault()
-      event.stopPropagation()
-      recent.step(event.key === 'ArrowDown' ? 1 : -1, { revealImmediately: true })
-      return
-    }
-    // Keep Ctrl+Tab / Ctrl+Shift+Tab flowing to `observeFixedInput`; trap only unmodified Tab focus.
-    if (!event.ctrlKey && !event.altKey && !event.metaKey) trapTab(event, panelRef.current)
+    if (!event.defaultPrevented && !event.ctrlKey && !event.altKey && !event.metaKey) trapTab(event, panelRef.current)
   }
 
   return h(SwitcherDialog, {
@@ -122,8 +93,7 @@ export function RecentSessionDialog({
       'aria-activedescendant': activePosition >= 0 ? optionId(activePosition) : undefined,
     }, visibleRows.map((row, position) => {
       const sameName = visibleRows.filter(candidate => candidate.title === row.title && candidate.workspace === row.workspace)
-      const workspace = row.workspace || t('ungrouped')
-      const details = [workspace]
+      const details = [row.workspace || t('ungrouped')]
       if (sameName.length > 1 && row.path !== '') details.push(shortenPath(row.path))
       if (sameName.some(candidate => candidate.id !== row.id && candidate.path === row.path)) details.push(row.id.slice(0, 8))
       const subtitle = details.join(' · ')
@@ -138,7 +108,7 @@ export function RecentSessionDialog({
         type: 'button',
         role: 'option',
         tabIndex: -1,
-        className: 'wsp-row wsp-navigation-row wsp-recent-row',
+        className: 'wsp-row wsp-navigation-row',
         'aria-selected': isActive,
         'aria-current': isCurrent || undefined,
         'data-active': isActive || undefined,

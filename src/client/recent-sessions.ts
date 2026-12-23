@@ -12,23 +12,11 @@ export interface RecentSelection {
   readonly failed: boolean
 }
 
-export interface RecentStepOptions {
-  readonly revealImmediately?: boolean
-}
-
-export interface RecentSessionsOptions {
-  readonly revealDelayMs?: number
-}
-
 /**
  * Window-local MRU session history (supplemented by remaining recently active
  * sessions) and the frozen selection state for one keyboard switching gesture.
  */
-export function createRecentSessions(
-  openSession: (id: SessionId) => void,
-  options: RecentSessionsOptions = {},
-) {
-  const revealDelayMs = options.revealDelayMs ?? REVEAL_DELAY_MS
+export function createRecentSessions(openSession: (id: SessionId) => void) {
   let visits: SessionId[] = []
   let fallback: SessionId[] = []
   let current: SessionId | undefined
@@ -37,57 +25,25 @@ export function createRecentSessions(
   let revealTimer: ReturnType<typeof setTimeout> | undefined
   const listeners = new Set<() => void>()
 
-  const clearRevealTimer = () => {
-    if (revealTimer !== undefined) {
-      clearTimeout(revealTimer)
-      revealTimer = undefined
-    }
-  }
-
-  const notify = () => {
-    for (const listener of [...listeners]) listener()
+  const clearTimer = () => {
+    if (revealTimer === undefined) return
+    clearTimeout(revealTimer)
+    revealTimer = undefined
   }
 
   const publish = (next: RecentSelection | null) => {
-    if (next === null || next.visible) clearRevealTimer()
+    if (next === null || next.visible) clearTimer()
     selection = next
-    notify()
+    for (const listener of [...listeners]) listener()
   }
 
   const cancel = () => {
-    clearRevealTimer()
+    clearTimer()
     if (selection !== null) publish(null)
   }
 
-  const candidates = (): SessionId[] => {
-    const ordered: SessionId[] = []
-    const seen = new Set<SessionId>()
-    for (const id of visits) {
-      if (ordered.length >= HISTORY_LIMIT) break
-      if (!seen.has(id) && available(id)) {
-        seen.add(id)
-        ordered.push(id)
-      }
-    }
-    for (const id of fallback) {
-      if (ordered.length >= HISTORY_LIMIT) break
-      if (!seen.has(id) && available(id)) {
-        seen.add(id)
-        ordered.push(id)
-      }
-    }
-    return ordered
-  }
-
-  const armRevealTimer = (target: RecentSelection) => {
-    clearRevealTimer()
-    revealTimer = setTimeout(() => {
-      revealTimer = undefined
-      if (selection === target && !selection.visible) {
-        publish({ ...selection, visible: true })
-      }
-    }, revealDelayMs)
-  }
+  const candidates = (): SessionId[] =>
+    [...new Set([...visits, ...fallback])].filter(available).slice(0, HISTORY_LIMIT)
 
   return {
     getSnapshot: () => selection,
@@ -95,11 +51,7 @@ export function createRecentSessions(
       listeners.add(listener)
       return () => { listeners.delete(listener) }
     },
-    observe(
-      id: SessionId | undefined,
-      isAvailable: typeof available,
-      recentOrder: readonly SessionId[] = [],
-    ) {
+    observe(id: SessionId | undefined, isAvailable: typeof available, recentOrder: readonly SessionId[] = []) {
       available = isAvailable
       fallback = [...recentOrder]
       if (current !== id) cancel()
@@ -107,36 +59,37 @@ export function createRecentSessions(
       if (id !== undefined && available(id) && visits[0] !== id) {
         visits = [id, ...visits.filter(previous => previous !== id)].slice(0, HISTORY_LIMIT)
       }
-      if (selection === null) return
-      const activeId = selection.ids[selection.index]
-      if (activeId !== undefined && available(activeId)) return
+      if (selection === null || available(selection.ids[selection.index])) return
       const nextIndex = selection.ids.findIndex(candidate => candidate !== current && available(candidate))
       if (nextIndex < 0) cancel()
       else publish({ ...selection, index: nextIndex })
     },
     canStep: () => candidates().some(id => id !== current),
-    step(direction: 1 | -1, stepOptions: RecentStepOptions = {}): boolean {
+    step(direction: 1 | -1, revealImmediately = false): boolean {
       const active = selection
       const opening = active === null
       const ids = opening ? candidates() : active.ids
-      if (ids.length === 0) return false
       if (opening && !ids.some(id => id !== current)) return false
       const start = opening ? (current === undefined ? -1 : ids.indexOf(current)) : active.index
       const initial = start >= 0 ? start : direction === 1 ? -1 : 0
       for (let offset = 1; offset <= ids.length; offset++) {
         const index = (initial + direction * offset + ids.length * 2) % ids.length
-        if (available(ids[index])) {
-          const visible = !opening || stepOptions.revealImmediately === true || revealDelayMs <= 0
-          const next: RecentSelection = { ids, index, visible, failed: false }
-          publish(next)
-          if (!visible) armRevealTimer(next)
-          return true
+        if (!available(ids[index])) continue
+        const visible = !opening || revealImmediately
+        const next: RecentSelection = { ids, index, visible, failed: false }
+        publish(next)
+        if (!visible) {
+          clearTimer()
+          revealTimer = setTimeout(() => {
+            revealTimer = undefined
+            if (selection === next && !selection.visible) publish({ ...selection, visible: true })
+          }, REVEAL_DELAY_MS)
         }
+        return true
       }
       return false
     },
     confirm(id = selection?.ids[selection.index]) {
-      clearRevealTimer()
       if (selection === null) return
       if (id === undefined || !available(id) || id === current) {
         cancel()

@@ -83,9 +83,6 @@ export function createSwitcherControls(manager: OverlayManager) {
       chooserQuery = ''
       dialogs.recent.open()
     },
-    closeRecent() {
-      if (dialogs.recent.isOpen()) dialogs.recent.close()
-    },
     openChooser(query?: string) {
       const initial = query ?? heroQuery
       if (mode() === null) hero()?.onClose()
@@ -198,14 +195,6 @@ export function installSwitcherShortcuts(ctx: Context, controls: ReturnType<type
   return () => { for (const release of dispose.reverse()) release() }
 }
 
-function fixedKeycaps(shortcuts: ShortcutService, binding: ShortcutBinding): readonly string[] {
-  if (typeof shortcuts.describeBinding === 'function') return shortcuts.describeBinding(binding).keys
-  const shift = binding.modifiers.includes('shift')
-  if (shortcuts.platform === 'macos') return shift ? ['⌃', '⇧', 'Tab'] : ['⌃', 'Tab']
-  if (shortcuts.platform === 'windows') return shift ? ['Ctrl', '+', 'Shift', '+', 'Tab'] : ['Ctrl', '+', 'Tab']
-  return shift ? ['Ctrl', 'Shift', 'Tab'] : ['Ctrl', 'Tab']
-}
-
 function isControlRelease(event: KeyboardEvent): boolean {
   return (event.key === 'Control' || event.code === 'ControlLeft' || event.code === 'ControlRight') && !event.ctrlKey
 }
@@ -241,7 +230,8 @@ export function installRecentSessionShortcut(
         dispose.push(shortcuts.registerFixed({
           id: id as ShortcutCommand['id'],
           label: () => t(labelKey),
-          keys: fixedKeycaps(shortcuts, binding),
+          keys: shortcuts.describeBinding?.(binding).keys
+            ?? (binding.modifiers.includes('shift') ? ['Ctrl', 'Shift', 'Tab'] : ['Ctrl', 'Tab']),
           bindings: [binding],
           group: 'application',
         }))
@@ -251,21 +241,14 @@ export function installRecentSessionShortcut(
     }
   }
 
-  let recentOverlayOpen = controls.dialogs.recent.isOpen()
   dispose.push(recent.subscribe(() => {
-    const snap = recent.getSnapshot()
-    if (snap?.visible === true) {
-      if (!controls.dialogs.recent.isOpen()) controls.openRecent()
-    } else if (controls.dialogs.recent.isOpen()) {
-      controls.closeRecent()
-    }
-    recentOverlayOpen = controls.dialogs.recent.isOpen()
+    if (recent.getSnapshot()?.visible === true) controls.openRecent()
+    else controls.dialogs.recent.close()
   }))
   dispose.push(controls.subscribe(() => {
-    const isOpen = controls.dialogs.recent.isOpen()
-    const anotherOpen = controls.isAnyOpen() && !isOpen
-    if ((recentOverlayOpen && !isOpen) || anotherOpen) recent.cancel()
-    recentOverlayOpen = isOpen
+    const snap = recent.getSnapshot()
+    if (snap === null || controls.dialogs.recent.isOpen()) return
+    if (snap.visible || controls.isAnyOpen()) recent.cancel()
   }))
 
   dispose.push(shortcuts.observeFixedInput(input => {
@@ -275,8 +258,7 @@ export function installRecentSessionShortcut(
       || gesture.composing || gesture.defaultPrevented) return
     if (!allowed(context) || !recent.canStep()) return
     input.consume()
-    const direction = gesture.shift ? -1 : 1
-    recent.step(direction, { revealImmediately: controls.isAnyOpen() && !controls.dialogs.recent.isOpen() })
+    recent.step(gesture.shift ? -1 : 1, controls.isAnyOpen() && !controls.dialogs.recent.isOpen())
   }))
 
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
@@ -296,7 +278,7 @@ export function installRecentSessionShortcut(
       } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault()
         event.stopPropagation()
-        recent.step(event.key === 'ArrowDown' ? 1 : -1, { revealImmediately: true })
+        recent.step(event.key === 'ArrowDown' ? 1 : -1, true)
       }
     }
     const onKeyUp = (event: KeyboardEvent) => {
