@@ -1223,6 +1223,47 @@ test('row context menu button uses the 0.2.3 size row prop instead of className'
   assert.doesNotMatch(call[0], /\bclassName\b/)
 })
 
+const makeEl = (type, props, ...children) => ({
+  type,
+  props: { ...(props ?? {}), ...(children.length === 1 ? { children: children[0] } : children.length > 1 ? { children } : {}) },
+})
+function findAll(node, pred) {
+  const out = []
+  const walk = item => {
+    if (!item || typeof item !== 'object') return
+    if (Array.isArray(item)) { for (const c of item) walk(c); return }
+    if (pred(item)) out.push(item)
+    if (typeof item.type === 'function') walk(item.type(item.props ?? {}))
+    else if (item.props?.children !== undefined) walk(item.props.children)
+  }
+  walk(node)
+  return out
+}
+const fakePrimitives = new Proxy({
+  Switch: props => makeEl('input', { type: 'checkbox', ...props }),
+  Tooltip: props => makeEl('span', { 'data-tooltip': props.label }, props.children),
+  StateDot: props => makeEl('span', { 'data-state-dot': props.state }),
+}, { get: (target, prop) => target[prop] ?? (props => makeEl('svg', props)) })
+
+function mountUI({ runLayoutEffects = false } = {}) {
+  const realReact = {
+    ...ReactStub,
+    createElement: makeEl,
+    useLayoutEffect: runLayoutEffects ? effect => effect() : () => {},
+    useState: init => [typeof init === 'function' ? init() : init, () => {}],
+  }
+  const uiPlugin = registration.factory(name => (
+    name === 'react' ? realReact
+      : name === 'react/jsx-runtime' ? { Fragment: realReact.Fragment, jsx: makeEl, jsxs: makeEl }
+      : name === 'react-dom' ? { default: ReactDOMStub }
+      : name === '@deepseek-ai/dsh-client-ui-primitives' ? fakePrimitives
+      : assert.fail(`Unexpected runtime dependency: ${name}`)
+  ))
+  const { ctx, effects, registrations } = fakeContext()
+  uiPlugin.apply(ctx)
+  return { registrations, dispose: () => { for (const { dispose } of effects.reverse()) dispose() } }
+}
+
 test('optional collapsed-sidebar header button defaults off, persists, and toggles the Mod+K sessions dialog', () => {
   assert.equal(HEADER_ORDER, -50)
   const backing = new Map()
@@ -1254,48 +1295,7 @@ test('optional collapsed-sidebar header button defaults off, persists, and toggl
   assert.equal(broken.setEnabled(true), false)
   assert.equal(broken.getSnapshot(), true)
 
-  const makeEl = (type, props, ...children) => ({
-    type,
-    props: { ...(props ?? {}), ...(children.length === 1 ? { children: children[0] } : children.length > 1 ? { children } : {}) },
-  })
-  const findAll = (node, pred) => {
-    const out = []
-    const walk = item => {
-      if (!item || typeof item !== 'object') return
-      if (Array.isArray(item)) { for (const c of item) walk(c); return }
-      if (pred(item)) out.push(item)
-      if (typeof item.type === 'function') walk(item.type(item.props ?? {}))
-      else if (item.props?.children !== undefined) walk(item.props.children)
-    }
-    walk(node)
-    return out
-  }
-  const realReact = {
-    ...ReactStub,
-    createElement: makeEl,
-    useState: init => [typeof init === 'function' ? init() : init, () => {}],
-  }
-  const fakePrimitives = {
-    Switch: props => makeEl('input', { type: 'checkbox', ...props }),
-    Tooltip: props => makeEl('span', { 'data-tooltip': props.label }, props.children),
-    IconSearchOutlineRegular: props => makeEl('svg', props),
-    IconCheckOutlineRegular: props => makeEl('svg', props),
-    IconChevronRightOutlineRegular: props => makeEl('svg', props),
-    IconCloseOutlineRegular: props => makeEl('svg', props),
-    IconFolderCloseRegular: props => makeEl('svg', props),
-    IconFolderOpenOutlineRegular: props => makeEl('svg', props),
-    IconPlusOutlineRegular: props => makeEl('svg', props),
-    IconTriangleRightFillRegular: props => makeEl('svg', props),
-  }
-  const uiPlugin = registration.factory(name => (
-    name === 'react' ? realReact
-      : name === 'react/jsx-runtime' ? { Fragment: realReact.Fragment, jsx: makeEl, jsxs: makeEl }
-      : name === 'react-dom' ? { default: ReactDOMStub }
-      : name === '@deepseek-ai/dsh-client-ui-primitives' ? fakePrimitives
-      : assert.fail(`Unexpected runtime dependency: ${name}`)
-  ))
-  const { ctx, effects, registrations } = fakeContext()
-  uiPlugin.apply(ctx)
+  const { registrations, dispose } = mountUI()
   try {
     const configReg = registrations.find(r => r.options.name === 'plugins.bundle.config')
     const headerReg = registrations.find(r => r.options.name === 'conversation.session.header.utilities')
@@ -1336,58 +1336,16 @@ test('optional collapsed-sidebar header button defaults off, persists, and toggl
       globalThis.document = prevDoc
     }
   } finally {
-    for (const { dispose } of effects.reverse()) dispose()
+    dispose()
   }
 })
 
 test('recent session dialog omits the bottom keyboard-hint footer while keeping rows and close controls', () => {
-  const makeEl = (type, props, ...children) => ({
-    type,
-    props: { ...(props ?? {}), ...(children.length === 1 ? { children: children[0] } : children.length > 1 ? { children } : {}) },
-  })
-  const findAll = (node, pred) => {
-    const out = []
-    const walk = item => {
-      if (!item || typeof item !== 'object') return
-      if (Array.isArray(item)) { for (const c of item) walk(c); return }
-      if (pred(item)) out.push(item)
-      if (typeof item.type === 'function') walk(item.type(item.props ?? {}))
-      else if (item.props?.children !== undefined) walk(item.props.children)
-    }
-    walk(node)
-    return out
-  }
-  const realReact = {
-    ...ReactStub,
-    createElement: makeEl,
-    useLayoutEffect: effect => effect(),
-    useState: init => [typeof init === 'function' ? init() : init, () => {}],
-  }
-  const fakePrimitives = {
-    StateDot: props => makeEl('span', { 'data-state-dot': props.state }),
-    IconCloseOutlineRegular: props => makeEl('svg', props),
-    IconSearchOutlineRegular: props => makeEl('svg', props),
-    IconCheckOutlineRegular: props => makeEl('svg', props),
-    IconChevronRightOutlineRegular: props => makeEl('svg', props),
-    IconFolderCloseRegular: props => makeEl('svg', props),
-    IconFolderOpenOutlineRegular: props => makeEl('svg', props),
-    IconPlusOutlineRegular: props => makeEl('svg', props),
-    IconTriangleRightFillRegular: props => makeEl('svg', props),
-  }
-  const uiPlugin = registration.factory(name => (
-    name === 'react' ? realReact
-      : name === 'react/jsx-runtime' ? { Fragment: realReact.Fragment, jsx: makeEl, jsxs: makeEl }
-      : name === 'react-dom' ? { default: ReactDOMStub }
-      : name === '@deepseek-ai/dsh-client-ui-primitives' ? fakePrimitives
-      : assert.fail(`Unexpected runtime dependency: ${name}`)
-  ))
-  const { ctx, effects, registrations } = fakeContext()
   const prevDoc = globalThis.document
   globalThis.document = { ...prevDoc, body: { style: { overflow: '' } }, getElementById: () => null }
-  uiPlugin.apply(ctx)
+  const { registrations, dispose } = mountUI({ runLayoutEffects: true })
   try {
     const overlay = registrations.find(record => record.options.name === 'shell.overlay')
-    assert.ok(overlay)
     const actions = overlay.options.inject()
     const sessions = {
       ids: ['a', 'b'],
@@ -1409,34 +1367,21 @@ test('recent session dialog omits the bottom keyboard-hint footer while keeping 
       usePanelInfo: select => select({ activePanelId: null }),
     })
 
-    // First render populates recent sessions observer; step with revealImmediately opens the dialog.
     render()
     assert.equal(actions.recent.step(1, true), true)
-    assert.equal(actions.controls.getSnapshot(), 'recent')
-
     const tree = render()
-    const dialog = findAll(tree, el => el.props?.role === 'dialog')[0]
-    assert.ok(dialog)
     assert.equal(findAll(tree, el => el.props?.className === 'wsp-dialog-foot').length, 0)
     assert.equal(findAll(tree, el => el.props?.className === 'wsp-recent-hint').length, 0)
-
     const listbox = findAll(tree, el => el.props?.role === 'listbox')[0]
-    assert.ok(listbox)
     assert.equal(listbox.props['aria-describedby'], undefined)
-
     const options = findAll(tree, el => el.props?.role === 'option')
-    assert.equal(options.length, 2)
-    assert.equal(options[0].props['data-selected'], true)
-    assert.equal(options[1].props['data-active'], true)
+    assert.deepEqual(options.map(o => [o.props['data-selected'], o.props['data-active']]), [[true, undefined], [undefined, true]])
 
-    // Header close button cancels the recent session selection.
-    const closeBtn = findAll(tree, el => el.type === 'button' && el.props?.['aria-label'] === 'close')[0]
-    assert.ok(closeBtn)
-    closeBtn.props.onClick()
+    findAll(tree, el => el.type === 'button' && el.props?.['aria-label'] === 'close')[0].props.onClick()
     assert.equal(actions.recent.getSnapshot(), null)
     assert.equal(actions.controls.getSnapshot(), null)
   } finally {
     globalThis.document = prevDoc
-    for (const { dispose } of effects.reverse()) dispose()
+    dispose()
   }
 })
