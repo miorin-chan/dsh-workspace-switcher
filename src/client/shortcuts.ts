@@ -248,7 +248,7 @@ export function installRecentSessionShortcut(
   dispose.push(controls.subscribe(() => {
     const snap = recent.getSnapshot()
     if (snap === null || controls.dialogs.recent.isOpen()) return
-    if (snap.visible || controls.isAnyOpen()) recent.cancel()
+    if (snap.visible || controls.isAnyOpen()) recent.settle()
   }))
 
   dispose.push(shortcuts.observeFixedInput(input => {
@@ -256,7 +256,7 @@ export function installRecentSessionShortcut(
     const { gesture, context } = input
     if (gesture.code !== 'Tab' || !gesture.control || gesture.alt || gesture.meta
       || gesture.composing || gesture.defaultPrevented) return
-    if (!allowed(context) || !recent.canStep()) return
+    if ((recent.getSnapshot() === null && !allowed(context)) || !recent.canStep()) return
     input.consume()
     recent.step(gesture.shift ? -1 : 1, controls.isAnyOpen() && !controls.dialogs.recent.isOpen())
   }))
@@ -285,9 +285,9 @@ export function installRecentSessionShortcut(
       if (recent.getSnapshot() === null) return
       if (isControlRelease(event)) recent.confirm()
     }
-    const onBlur = () => { recent.cancel() }
+    const onBlur = () => { recent.settle() }
     const onVisibilityChange = () => {
-      if (typeof document !== 'undefined' && document.hidden) recent.cancel()
+      if (typeof document !== 'undefined' && document.hidden) recent.settle()
     }
     window.addEventListener('keydown', onKeyDown, true)
     window.addEventListener('keyup', onKeyUp, true)
@@ -305,6 +305,6 @@ export function installRecentSessionShortcut(
     })
   }
 
-  dispose.push(() => { recent.cancel() })
+  dispose.push(() => { recent.settle() })
   return () => { for (const release of dispose.reverse()) release() }
 }

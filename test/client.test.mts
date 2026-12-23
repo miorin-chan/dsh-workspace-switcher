@@ -210,7 +210,7 @@ function fakeContext() {
     },
     contextMenus: { active: {} },
     remote: { $host: { home: '/Users/tester', isLoopback: true } },
-    uiWorkspace: { pickDirectory: async () => null },
+    uiWorkspace: { openSession: () => {}, pickDirectory: async () => null },
     workspaces: { create: async input => ({ workspaceId: 'ws-created', path: input.path }) },
   }
   return { ctx, effects, dictionaries, registrations, commands, fixedCommands, fixedInputListeners, emitFixedKey }
@@ -1058,7 +1058,7 @@ test('quick actions use the exact live official action and dispose the occurrenc
 })
 
 
-test('Ctrl+Tab uses fixed Desktop shortcuts, 100ms anti-flicker reveal, multi-hop cycling, Shift-release tolerance, and active fallback', t => {
+test('Ctrl+Tab switches immediately with 100ms delayed popup, deferred MRU commit, Escape revert, blur settle, and active fallback', t => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const listenerCounts = () => [
     windowListeners.get('keydown')?.size ?? 0,
@@ -1069,26 +1069,20 @@ test('Ctrl+Tab uses fixed Desktop shortcuts, 100ms anti-flicker reveal, multi-ho
   const before = listenerCounts()
   const { ctx, effects, registrations, commands, fixedCommands, fixedInputListeners, emitFixedKey } = fakeContext()
   const opened = []
-  ctx.uiWorkspace.openSession = id => { opened.push(id) }
-  plugin.apply(ctx)
-
-  // Must register via registerFixed (not editable shortcuts.register) so Electron before-input-event
-  // does not preventDefault Tab keydown and suppress trailing Control keyup.
-  assert.equal(commands.has('workspace.recentSession'), false)
-  assert.equal(commands.has('workspace.recentSessionReverse'), false)
-  assert.deepEqual(fixedCommands.get('workspace.recentSession')?.bindings, [{ code: 'Tab', modifiers: ['control'] }])
-  assert.deepEqual(fixedCommands.get('workspace.recentSessionReverse')?.bindings, [{ code: 'Tab', modifiers: ['control', 'shift'] }])
-
-  const overlay = registrations.find(record => record.options.name === 'shell.overlay')
-  const actions = overlay.options.inject()
-  t.mock.method(ReactStub, 'useLayoutEffect', effect => effect())
+  const selectedPanels = []
   const catalog = {
     a: { updatedAt: 100 }, b: { updatedAt: 300 }, c: { updatedAt: 200 },
     parent: { updatedAt: 50 }, blank: { blank: true, updatedAt: 400 }, archived: { updatedAt: 500 },
     side: { origin: 'side', parentId: 'parent', updatedAt: 600 },
     child: { origin: 'subagent', parentId: 'parent', updatedAt: 700 },
   }
-  const observe = (current, panelId = null) => {
+  let liveSession = 'a'
+  let livePanel = null
+  let overlay
+  let actions
+  const observe = (current = liveSession, panelId = livePanel) => {
+    liveSession = current
+    livePanel = panelId
     const ids = Object.keys(catalog)
     const byId = Object.fromEntries(Object.entries(catalog).map(([id, fields]) => [id, {
       id, ...fields, retainedBy: id === current ? { mainView: 1 } : {},
@@ -1100,14 +1094,37 @@ test('Ctrl+Tab uses fixed Desktop shortcuts, 100ms anti-flicker reveal, multi-ho
       usePanelInfo: select => select({ activePanelId: panelId }),
     })
   }
+  ctx.get = name => name === 'layout' ? {
+    selectPanel: panelId => {
+      selectedPanels.push(panelId)
+      observe(liveSession, panelId)
+    },
+  } : undefined
+  ctx.uiWorkspace.openSession = id => {
+    opened.push(id)
+    observe(id, null)
+  }
+  plugin.apply(ctx)
+
+  // Must register via registerFixed (not editable shortcuts.register) so Electron before-input-event
+  // does not preventDefault Tab keydown and suppress trailing Control keyup.
+  assert.equal(commands.has('workspace.recentSession'), false)
+  assert.equal(commands.has('workspace.recentSessionReverse'), false)
+  assert.deepEqual(fixedCommands.get('workspace.recentSession')?.bindings, [{ code: 'Tab', modifiers: ['control'] }])
+  assert.deepEqual(fixedCommands.get('workspace.recentSessionReverse')?.bindings, [{ code: 'Tab', modifiers: ['control', 'shift'] }])
+
+  overlay = registrations.find(record => record.options.name === 'shell.overlay')
+  actions = overlay.options.inject()
+  t.mock.method(ReactStub, 'useLayoutEffect', effect => effect())
 
   // Fresh window start: only 'a' visited so far, yet active sessions [b (300), c (200), parent (50)] supplement MRU.
-  observe('a')
+  observe('a', null)
   assert.equal(emitFixedKey({ code: 'Tab', control: true }, { modal: 'other', region: 'editable' }), false)
   assert.equal(emitFixedKey({ code: 'Tab', control: true }, { modal: null, region: 'terminal' }), false)
 
-  // Quick tap (< 100ms): switches directly to 'b' without ever opening the popup!
+  // Quick tap (< 100ms): switches IMMEDIATELY on keydown while popup stays hidden, and keyup does not double-open.
   assert.equal(emitFixedKey({ code: 'Tab', control: true }), true)
+  assert.deepEqual(opened, ['b'])
   assert.equal(actions.recent.getSnapshot()?.visible, false)
   assert.equal(actions.controls.getSnapshot(), null)
   t.mock.timers.tick(50)
@@ -1118,12 +1135,20 @@ test('Ctrl+Tab uses fixed Desktop shortcuts, 100ms anti-flicker reveal, multi-ho
   t.mock.timers.tick(200)
   assert.equal(actions.controls.getSnapshot(), null)
 
-  // Explicit visit order stays strictly ahead of fallback timestamps.
-  observe('b')
-  observe('c')
-  // Now visits = [c, b, a], fallback = [parent].
-  // Hold Ctrl past 100ms -> popup opens and stays open indefinitely while held.
+  // Next quick tap immediately toggles back to 'a' because 'b' was promoted on release.
   assert.equal(emitFixedKey({ code: 'Tab', control: true }), true)
+  assert.deepEqual(opened, ['b', 'a'])
+  emitTargetEvent(windowListeners, 'keyup', { key: 'Control', code: 'ControlLeft', ctrlKey: false })
+  assert.deepEqual(opened, ['b', 'a'])
+
+  // Explicit visit order stays strictly ahead of fallback timestamps.
+  observe('b', null)
+  observe('c', null)
+  // Now visits = [c, b, a], fallback = [parent].
+  // Hold Ctrl past 100ms -> switches immediately to 'b' at 0ms, then popup reveals at 100ms and stays open while held.
+  opened.length = 0
+  assert.equal(emitFixedKey({ code: 'Tab', control: true }), true)
+  assert.deepEqual(opened, ['b'])
   assert.equal(actions.controls.getSnapshot(), null)
   t.mock.timers.tick(REVEAL_DELAY_MS)
   assert.equal(actions.recent.getSnapshot()?.visible, true)
@@ -1133,61 +1158,116 @@ test('Ctrl+Tab uses fixed Desktop shortcuts, 100ms anti-flicker reveal, multi-ho
   assert.equal(actions.controls.getSnapshot(), 'recent')
   assert.deepEqual(opened, ['b'])
 
-  // Multi-hop forward to 'a', then reverse via Ctrl+Shift+Tab back to 'b'; releasing Shift keeps it open!
+  // Multi-hop forward to 'a' (immediate), then reverse via Ctrl+Shift+Tab back to 'b' (immediate);
+  // releasing Shift keeps it open, and releasing Ctrl commits 'b' without promoting intermediate 'a' ahead of 'c'.
   assert.equal(emitFixedKey({ code: 'Tab', control: true }, { modal: 'dsh-global-overlay', region: 'page' }), true)
   assert.equal(actions.recent.getSnapshot()?.index, 2) // 'a'
+  assert.deepEqual(opened, ['b', 'a'])
   assert.equal(emitFixedKey({ code: 'Tab', control: true, shift: true }, { modal: 'dsh-global-overlay', region: 'page' }), true)
   assert.equal(actions.recent.getSnapshot()?.index, 1) // 'b'
+  assert.deepEqual(opened, ['b', 'a', 'b'])
   emitTargetEvent(windowListeners, 'keyup', { key: 'Shift', code: 'ShiftLeft', ctrlKey: true, shiftKey: false })
   assert.equal(actions.controls.getSnapshot(), 'recent')
-  assert.deepEqual(opened, ['b'])
+  assert.deepEqual(opened, ['b', 'a', 'b'])
   emitTargetEvent(windowListeners, 'keyup', { key: 'Control', code: 'ControlLeft', ctrlKey: false })
-  assert.deepEqual(opened, ['b', 'b'])
+  assert.deepEqual(opened, ['b', 'a', 'b'])
   assert.equal(actions.controls.getSnapshot(), null)
 
-  // Fast multi-hop (2nd Tab at 40ms < 100ms) reveals popup immediately!
+  // Visits is now [b, c, a, parent]: fast multi-hop (2nd Tab at 40ms < 100ms) switches immediately on each press
+  // and reveals the popup on the 2nd Tab!
+  opened.length = 0
   assert.equal(emitFixedKey({ code: 'Tab', control: true }), true)
+  assert.deepEqual(opened, ['c'])
   assert.equal(actions.controls.getSnapshot(), null)
   t.mock.timers.tick(40)
   assert.equal(emitFixedKey({ code: 'Tab', control: true }), true)
+  assert.deepEqual(opened, ['c', 'a'])
   assert.equal(actions.recent.getSnapshot()?.visible, true)
   assert.equal(actions.controls.getSnapshot(), 'recent')
   assert.equal(actions.recent.getSnapshot()?.index, 2) // 'a'
 
-  // Switching to Mod+Shift+K cancels recent cleanly so releasing Ctrl does nothing.
+  // Switching to Mod+Shift+K settles cleanly on 'a' without reverting, and releasing Ctrl does nothing.
   commands.get('workspace.switcher').resolve({ modal: 'dsh-global-overlay', region: 'page' }).run()
   assert.equal(actions.controls.getSnapshot(), 'workspaces')
   assert.equal(actions.recent.getSnapshot(), null)
   emitTargetEvent(windowListeners, 'keyup', { key: 'Control', code: 'ControlLeft', ctrlKey: false })
-  assert.deepEqual(opened, ['b', 'b'])
+  assert.deepEqual(opened, ['c', 'a'])
 
-  // Pressing Ctrl+Tab while another overlay is open immediately hands off to recent.
+  // Pressing Ctrl+Tab while another overlay is open immediately switches (from 'a' to 'b') and reveals recent.
+  opened.length = 0
   assert.equal(emitFixedKey({ code: 'Tab', control: true }, { modal: 'dsh-global-overlay', region: 'editable' }), true)
+  assert.deepEqual(opened, ['b'])
   assert.equal(actions.controls.getSnapshot(), 'recent')
   assert.equal(actions.recent.getSnapshot()?.visible, true)
 
-  // Escape and blur both cancel cleanly without opening.
+  // Escape explicitly cancels and reverts back to 'a' without reordering visits.
   emitTargetEvent(windowListeners, 'keydown', { key: 'Escape' })
   assert.equal(actions.controls.getSnapshot(), null)
+  assert.deepEqual(opened, ['b', 'a'])
+  assert.equal(liveSession, 'a')
+
+  // Blur settles on the already-switched session ('b') without reverting and cancels the delayed popup.
+  opened.length = 0
   assert.equal(emitFixedKey({ code: 'Tab', control: true }), true)
+  assert.deepEqual(opened, ['b'])
   emitTargetEvent(windowListeners, 'blur')
   assert.equal(actions.recent.getSnapshot(), null)
   assert.equal(actions.controls.getSnapshot(), null)
+  t.mock.timers.tick(200)
+  assert.equal(actions.controls.getSnapshot(), null)
+  assert.deepEqual(opened, ['b'])
 
-  // From non-conversation page (e.g. New Session / Plugins), Ctrl+Tab targets the most recent session (index 0).
+  // Clicking a different row in the popup switches to it; clicking the already-live row commits without reopening.
+  opened.length = 0
+  assert.equal(emitFixedKey({ code: 'Tab', control: true }), true) // 'b' -> 'a'
+  assert.deepEqual(opened, ['a'])
+  actions.recent.confirm('parent')
+  assert.deepEqual(opened, ['a', 'parent'])
+  assert.equal(actions.recent.getSnapshot(), null)
+
+  // From non-conversation page (e.g. Plugins), Ctrl+Tab targets the most recent session (index 0);
+  // Escape reverts both the underlying session and the Plugins panel.
+  opened.length = 0
+  selectedPanels.length = 0
   observe('c', 'plugins')
   assert.equal(emitFixedKey({ code: 'Tab', control: true }), true)
-  emitTargetEvent(windowListeners, 'keyup', { key: 'Control', code: 'ControlLeft', ctrlKey: false })
-  assert.deepEqual(opened, ['b', 'b', 'c'])
+  assert.deepEqual(opened, ['parent'])
+  assert.equal(livePanel, null)
+  emitTargetEvent(windowListeners, 'keydown', { key: 'Escape' })
+  assert.deepEqual(opened, ['parent', 'c'])
+  assert.deepEqual(selectedPanels, ['plugins'])
+  assert.equal(livePanel, 'plugins')
 
-  // Open failure reveals dialog with failed: true instead of silently dropping.
-  observe('c')
-  ctx.uiWorkspace.openSession = () => { throw new Error('boom') }
+  // Confirming from Plugins stays on the opened session.
+  opened.length = 0
   assert.equal(emitFixedKey({ code: 'Tab', control: true }), true)
+  assert.deepEqual(opened, ['parent'])
   emitTargetEvent(windowListeners, 'keyup', { key: 'Control', code: 'ControlLeft', ctrlKey: false })
+  assert.deepEqual(opened, ['parent'])
+  assert.equal(livePanel, null)
+
+  // Open failure on step immediately reveals dialog with failed: true (even before 100ms);
+  // releasing Ctrl retries and keeps the dialog open on failure; Escape closes cleanly without reopening.
+  observe('c', null)
+  let failOpen = true
+  ctx.uiWorkspace.openSession = id => {
+    if (failOpen) throw new Error('boom')
+    opened.push(id)
+    observe(id, null)
+  }
+  assert.equal(emitFixedKey({ code: 'Tab', control: true }), true)
   assert.equal(actions.recent.getSnapshot()?.failed, true)
   assert.equal(actions.recent.getSnapshot()?.visible, true)
   assert.equal(actions.controls.getSnapshot(), 'recent')
+  emitTargetEvent(windowListeners, 'keyup', { key: 'Control', code: 'ControlLeft', ctrlKey: false })
+  assert.equal(actions.recent.getSnapshot()?.failed, true)
+  assert.equal(actions.controls.getSnapshot(), 'recent')
+  opened.length = 0
+  failOpen = false
+  emitTargetEvent(windowListeners, 'keydown', { key: 'Escape' })
+  assert.equal(actions.recent.getSnapshot(), null)
+  assert.equal(actions.controls.getSnapshot(), null)
+  assert.deepEqual(opened, [])
 
   // Unload cleans up every fixed command, listener, and timer.
   for (const { dispose } of effects.reverse()) dispose()
@@ -1196,7 +1276,7 @@ test('Ctrl+Tab uses fixed Desktop shortcuts, 100ms anti-flicker reveal, multi-ho
   assert.deepEqual(listenerCounts(), before)
 })
 
-test('Ctrl+Tab does not register fixed shortcuts on Web and passes through when no other session exists', () => {
+test('Ctrl+Tab does not register fixed shortcuts on Web, passes through when no other session exists, and keeps sole-session panel gesture captured', () => {
   const { ctx, effects, fixedCommands, registrations, emitFixedKey } = fakeContext()
   ctx.shortcuts.runtime = 'web'
   plugin.apply(ctx)
@@ -1205,12 +1285,29 @@ test('Ctrl+Tab does not register fixed shortcuts on Web and passes through when 
   for (const { dispose } of effects.reverse()) dispose()
 
   const desktop = fakeContext()
+  const opened = []
+  const panels = []
+  desktop.ctx.uiWorkspace.openSession = id => { opened.push(id) }
+  desktop.ctx.get = name => name === 'layout' ? { selectPanel: panel => { panels.push(panel) } } : undefined
   plugin.apply(desktop.ctx)
   const overlay = desktop.registrations.find(record => record.options.name === 'shell.overlay')
   const actions = overlay.options.inject()
   actions.recent.observe('only', id => id === 'only', ['only'])
   assert.equal(desktop.emitFixedKey({ code: 'Tab', control: true }), false)
   assert.equal(actions.recent.getSnapshot(), null)
+
+  // From a global panel with a single listed session, 1st Ctrl+Tab opens it, 2nd Tab stays consumed, and Escape restores the panel.
+  actions.recent.observe(undefined, id => id === 'only', ['only'], { panelId: 'plugins', mainId: 'only' })
+  assert.equal(desktop.emitFixedKey({ code: 'Tab', control: true }), true)
+  assert.deepEqual(opened, ['only'])
+  actions.recent.observe('only', id => id === 'only', ['only'], { panelId: null, mainId: 'only' })
+  assert.equal(desktop.emitFixedKey({ code: 'Tab', control: true }), true)
+  assert.equal(actions.recent.getSnapshot()?.visible, true)
+  assert.deepEqual(opened, ['only'])
+  emitTargetEvent(windowListeners, 'keydown', { key: 'Escape' })
+  assert.deepEqual(panels, ['plugins'])
+  assert.equal(actions.recent.getSnapshot(), null)
+
   for (const { dispose } of desktop.effects.reverse()) dispose()
 })
 
@@ -1245,11 +1342,17 @@ const fakePrimitives = new Proxy({
   StateDot: props => makeEl('span', { 'data-state-dot': props.state }),
 }, { get: (target, prop) => target[prop] ?? (props => makeEl('svg', props)) })
 
-function mountUI({ runLayoutEffects = false } = {}) {
+function mountUI({ runLayoutEffects = false, runEffects = false } = {}) {
+  const effectCleanups = []
+  const run = effect => {
+    const cleanup = effect()
+    if (typeof cleanup === 'function') effectCleanups.push(cleanup)
+  }
   const realReact = {
     ...ReactStub,
     createElement: makeEl,
-    useLayoutEffect: runLayoutEffects ? effect => effect() : () => {},
+    useEffect: runEffects ? run : () => {},
+    useLayoutEffect: runLayoutEffects ? run : () => {},
     useState: init => [typeof init === 'function' ? init() : init, () => {}],
   }
   const uiPlugin = registration.factory(name => (
@@ -1261,7 +1364,16 @@ function mountUI({ runLayoutEffects = false } = {}) {
   ))
   const { ctx, effects, registrations } = fakeContext()
   uiPlugin.apply(ctx)
-  return { registrations, dispose: () => { for (const { dispose } of effects.reverse()) dispose() } }
+  return {
+    registrations,
+    flushCleanups: () => {
+      for (const cleanup of effectCleanups.splice(0).reverse()) cleanup()
+    },
+    dispose: () => {
+      for (const cleanup of effectCleanups.splice(0).reverse()) cleanup()
+      for (const { dispose } of effects.reverse()) dispose()
+    },
+  }
 }
 
 test('optional collapsed-sidebar header button defaults off, persists, and toggles the Mod+K sessions dialog', () => {
@@ -1369,17 +1481,89 @@ test('recent session dialog omits the bottom keyboard-hint footer while keeping 
 
     render()
     assert.equal(actions.recent.step(1, true), true)
+    assert.equal(actions.recent.getSnapshot()?.failed, false)
+    sessions.byId.a.retainedBy = {}
+    sessions.byId.b.retainedBy = { mainView: 1 }
     const tree = render()
     assert.equal(findAll(tree, el => el.props?.className === 'wsp-dialog-foot').length, 0)
     assert.equal(findAll(tree, el => el.props?.className === 'wsp-recent-hint').length, 0)
+    assert.equal(findAll(tree, el => el.props?.className === 'wsp-error').length, 0)
     const listbox = findAll(tree, el => el.props?.role === 'listbox')[0]
     assert.equal(listbox.props['aria-describedby'], undefined)
     const options = findAll(tree, el => el.props?.role === 'option')
-    assert.deepEqual(options.map(o => [o.props['data-selected'], o.props['data-active']]), [[true, undefined], [undefined, true]])
+    assert.deepEqual(options.map(o => [o.props['data-selected'], o.props['data-active']]), [[undefined, undefined], [true, true]])
 
     findAll(tree, el => el.type === 'button' && el.props?.['aria-label'] === 'close')[0].props.onClick()
     assert.equal(actions.recent.getSnapshot(), null)
     assert.equal(actions.controls.getSnapshot(), null)
+  } finally {
+    globalThis.document = prevDoc
+    dispose()
+  }
+})
+
+test('recent session dialog reclaims focus from background composer auto-focus while visible', () => {
+  const prevDoc = globalThis.document
+  const focusinBefore = documentListeners.get('focusin')?.size ?? 0
+  let focused = 0
+  const insideButton = {}
+  const outsideComposer = {}
+  const listEl = { focus: () => { focused += 1 } }
+  const panelEl = { contains: el => el === listEl || el === insideButton }
+  const doc = {
+    ...prevDoc,
+    activeElement: outsideComposer,
+    body: { style: { overflow: '' } },
+    getElementById: () => null,
+  }
+  globalThis.document = doc
+  const { registrations, flushCleanups, dispose } = mountUI({ runLayoutEffects: true, runEffects: true })
+  try {
+    const overlay = registrations.find(record => record.options.name === 'shell.overlay')
+    const actions = overlay.options.inject()
+    const sessions = {
+      ids: ['a', 'b'],
+      byId: {
+        a: { id: 'a', title: 'Alpha', updatedAt: 200, retainedBy: { mainView: 1 } },
+        b: { id: 'b', title: 'Beta', updatedAt: 100, retainedBy: {} },
+      },
+    }
+    const workspaces = {
+      items: [{ workspaceId: 'w1', path: '/repo', title: 'Repo', sessionIds: ['a', 'b'] }],
+      archivedSessionIds: [],
+    }
+    const render = () => overlay.component({
+      ...actions,
+      t: key => key,
+      useWorkspaces: select => select(workspaces),
+      useSessions: select => select(sessions),
+      useSessionStatus: select => select(new Map()),
+      usePanelInfo: select => select({ activePanelId: null }),
+    })
+
+    render()
+    assert.equal(actions.recent.step(1, true), true)
+    const tree = render()
+    // Walk once so RecentSessionDialog renders once and attaches both refs to the same effect closure.
+    const nodes = findAll(tree, el => el.props?.role === 'dialog' || el.props?.role === 'listbox')
+    const dialog = nodes.find(el => el.props?.role === 'dialog')
+    const listbox = nodes.find(el => el.props?.role === 'listbox')
+    dialog.props.ref.current = panelEl
+    listbox.props.ref.current = listEl
+    assert.equal(documentListeners.get('focusin')?.size ?? 0, focusinBefore + 1)
+
+    // External focusin (e.g. InputBar auto-focusing composer after live openSession) is reclaimed to listbox.
+    doc.activeElement = outsideComposer
+    emitTargetEvent(documentListeners, 'focusin', {})
+    assert.equal(focused, 1)
+
+    // Focus staying inside the dialog (e.g. Close button) is left alone.
+    doc.activeElement = insideButton
+    emitTargetEvent(documentListeners, 'focusin', {})
+    assert.equal(focused, 1)
+
+    flushCleanups()
+    assert.equal(documentListeners.get('focusin')?.size ?? 0, focusinBefore)
   } finally {
     globalThis.document = prevDoc
     dispose()

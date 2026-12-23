@@ -76,6 +76,12 @@
   在 `window` 捕获阶段监听 `Control` `keyup` 提交（`Shift` 抬起且 `ctrlKey` 仍为真时保持打开）。
   不走可编辑快捷键的 `shortcuts.register`，以避免 Electron 主进程 `before-input-event` 的
   `preventDefault()` 触发 Chromium `suppress_events_until_keydown_` 吞掉后续松键。
-  首次按键后设置 100 毫秒防闪烁显现阈值（`REVEAL_DELAY_MS`）：阈值内松开 `Ctrl` 直接切换且不挂载浮层；
-  按住超过 100 毫秒、连按第二次 `Tab` / `Shift+Tab`、按方向键或从其他受管浮层切入时立即展开 `RecentSessionDialog`。
+  每次步进（`step`）均立即调用 `uiWorkspace.openSession` 切换主视图会话，
+  仅将浮窗显现延后 100 毫秒防闪烁阈值（`REVEAL_DELAY_MS`）：阈值内松开 `Ctrl` 不会挂载浮层也不重复打开已切会话；
+  按住超过 100 毫秒、连按第二次 `Tab` / `Shift+Tab`、按方向键、
+  切换失败或从其他受管浮层切入时立即展开 `RecentSessionDialog`。
+  单次手势期间 `observe` 识别本手势触发的会话切换且暂不重排 `visits`，直到 `confirm`（松开 `Ctrl`、
+  `Enter` 或点击行）或 `settle`（窗口失焦、页面隐藏或切至其他受管浮层）收尾时才把最终落点置顶；`cancel`（`Esc`、
+  点遮罩或关闭按钮）则按记录的起始会话与面板（`ctx.get('layout')?.selectPanel`）回退。
+  浮窗显现期间 `RecentSessionDialog` 监听 `focusin` 回收因实时切换会话而落回输入框的焦点，确保模态焦点语义稳定。
   候选顺序以当前窗口访问记录优先，去重后顺接 `orderByRecency` 排序的其余未归档常规会话，上限 32 条。

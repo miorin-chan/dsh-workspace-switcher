@@ -57,6 +57,19 @@ export function RecentSessionDialog({
     if (visible) listRef.current?.focus({ preventScroll: true })
   }, [visible])
 
+  // Switching sessions live causes DSH's composer to auto-focus on sessionId changes; keep focus inside the open dialog.
+  React.useEffect(() => {
+    if (!visible || typeof document === 'undefined' || typeof document.addEventListener !== 'function') return
+    const reclaim = () => {
+      const panel = panelRef.current
+      if (panel === null || typeof panel.contains !== 'function' || panel.contains(document.activeElement)) return
+      listRef.current?.focus({ preventScroll: true })
+    }
+    reclaim()
+    document.addEventListener('focusin', reclaim)
+    return () => { document.removeEventListener('focusin', reclaim) }
+  }, [visible, activeId])
+
   React.useLayoutEffect(() => {
     if (!visible || activePosition < 0) return
     document.getElementById(`${listId}-${activePosition}`)?.scrollIntoView({
