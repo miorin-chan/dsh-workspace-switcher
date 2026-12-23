@@ -63,7 +63,6 @@ export type LabelKey =
   | 'recentSession.title'
   | 'recentSession.next'
   | 'recentSession.previous'
-  | 'recentSession.hint'
   | 'workspaceTree'
   | 'group.options'
   | 'group.heading'
@@ -107,7 +106,6 @@ const en: LabelDict = {
   "recentSession.title": "Recent sessions",
   "recentSession.next": "Switch to next recent session",
   "recentSession.previous": "Switch to previous recent session",
-  "recentSession.hint": "Release Ctrl to switch · Tab / Shift+Tab to step · Esc to cancel",
   "group.options": "View options",
   "group.heading": "Group by",
   "group.flat": "Flat sessions",
@@ -189,7 +187,6 @@ const zh: LabelDict = {
   "recentSession.title": "最近会话",
   "recentSession.next": "切换最近会话",
   "recentSession.previous": "反向切换最近会话",
-  "recentSession.hint": "松开 Ctrl 切换 · Tab / Shift+Tab 移动 · Esc 取消",
   "group.options": "视图选项",
   "group.heading": "分组方式",
   "group.flat": "平铺会话",
@@ -271,7 +268,6 @@ const ja: LabelDict = {
   "recentSession.title": "最近のセッション",
   "recentSession.next": "次の最近のセッションへ切り替え",
   "recentSession.previous": "前の最近のセッションへ切り替え",
-  "recentSession.hint": "Ctrl を離して切り替え · Tab / Shift+Tab で移動 · Esc でキャンセル",
   "group.options": "表示オプション",
   "group.heading": "グループ化",
   "group.flat": "セッション一覧",
@@ -353,7 +349,6 @@ const de: LabelDict = {
   "recentSession.title": "Letzte Sitzungen",
   "recentSession.next": "Zur nächsten letzten Sitzung wechseln",
   "recentSession.previous": "Zur vorherigen letzten Sitzung wechseln",
-  "recentSession.hint": "Ctrl loslassen zum Wechseln · Tab / Shift+Tab zum Auswählen · Esc zum Abbrechen",
   "group.options": "Ansichtsoptionen",
   "group.heading": "Gruppieren nach",
   "group.flat": "Flache Sitzungsliste",
@@ -435,7 +430,6 @@ const es: LabelDict = {
   "recentSession.title": "Sesiones recientes",
   "recentSession.next": "Cambiar a la siguiente sesión reciente",
   "recentSession.previous": "Cambiar a la sesión reciente anterior",
-  "recentSession.hint": "Suelte Ctrl para cambiar · Tab / Shift+Tab para desplazarse · Esc para cancelar",
   "group.options": "Opciones de vista",
   "group.heading": "Agrupar por",
   "group.flat": "Lista de sesiones",
@@ -517,7 +511,6 @@ const fr: LabelDict = {
   "recentSession.title": "Sessions récentes",
   "recentSession.next": "Passer à la session récente suivante",
   "recentSession.previous": "Passer à la session récente précédente",
-  "recentSession.hint": "Relâchez Ctrl pour basculer · Tab / Shift+Tab pour parcourir · Esc pour annuler",
   "group.options": "Options d’affichage",
   "group.heading": "Regrouper par",
   "group.flat": "Liste des sessions",
@@ -599,7 +592,6 @@ const pt: LabelDict = {
   "recentSession.title": "Sessões recentes",
   "recentSession.next": "Alternar para a próxima sessão recente",
   "recentSession.previous": "Alternar para a sessão recente anterior",
-  "recentSession.hint": "Solte Ctrl para alternar · Tab / Shift+Tab para navegar · Esc para cancelar",
   "group.options": "Opções de visualização",
   "group.heading": "Agrupar por",
   "group.flat": "Lista de sessões",
@@ -681,7 +673,6 @@ const ru: LabelDict = {
   "recentSession.title": "Недавние сеансы",
   "recentSession.next": "Перейти к следующему недавнему сеансу",
   "recentSession.previous": "Перейти к предыдущему недавнему сеансу",
-  "recentSession.hint": "Отпустите Ctrl для перехода · Tab / Shift+Tab для выбора · Esc для отмены",
   "group.options": "Параметры вида",
   "group.heading": "Группировка",
   "group.flat": "Список сеансов",

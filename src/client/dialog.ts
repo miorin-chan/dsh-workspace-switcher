@@ -38,7 +38,7 @@ interface SwitcherDialogProps {
   readonly toolbar?: ReactNode
   readonly body: ReactNode
   readonly status?: ReactNode
-  readonly footer: ReactNode
+  readonly footer?: ReactNode
   readonly t: TranslateSeat
   readonly onClose: () => void
   readonly onKeyDown: React.KeyboardEventHandler<HTMLDivElement>
@@ -91,7 +91,7 @@ export function SwitcherDialog({
           : null,
         h('div', { className: 'wsp-dialog-body' }, body),
         status,
-        h('div', { className: 'wsp-dialog-foot' }, footer),
+        footer == null ? null : h('div', { className: 'wsp-dialog-foot' }, footer),
       ),
     ),
   ), document.body)

@@ -66,7 +66,6 @@ export function RecentSessionDialog({
 
   if (!visible) return null
 
-  const instructionsId = `${listId}-instructions`
   const optionId = (i: number) => `${listId}-${i}`
   // Escape, Enter, and Arrows are handled in capture phase by `shortcuts.ts` so they also work before reveal.
   const onKeyDown: React.KeyboardEventHandler<HTMLDivElement> = event => {
@@ -89,7 +88,6 @@ export function RecentSessionDialog({
       role: 'listbox',
       tabIndex: 0,
       'aria-label': t('recentSession.title'),
-      'aria-describedby': instructionsId,
       'aria-activedescendant': activePosition >= 0 ? optionId(activePosition) : undefined,
     }, visibleRows.map((row, position) => {
       const sameName = visibleRows.filter(candidate => candidate.title === row.title && candidate.workspace === row.workspace)
@@ -133,11 +131,5 @@ export function RecentSessionDialog({
       )
     })),
     status: selection.failed ? h('div', { className: 'wsp-error', role: 'alert' }, t('openFailed')) : undefined,
-    footer: h(React.Fragment, null,
-      h('span', { id: instructionsId, className: 'wsp-recent-hint' }, t('recentSession.hint')),
-      activePosition >= 0 && visibleRows.length > 0
-        ? h('span', { className: 'wsp-dialog-count' }, `${activePosition + 1} / ${visibleRows.length}`)
-        : null,
-    ),
   })
 }

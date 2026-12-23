@@ -57,7 +57,7 @@
   避免走主进程 `before-input-event` 取消导致 Chromium 吞掉随后的 `Ctrl` 松键。
 - 交互沿用 VS Code 的快速切换手感：
   - 快速轻点 `Ctrl+Tab`（约 100 毫秒内松开 `Ctrl`）直接切回上一会话，不闪现浮窗；
-  - 按住 `Ctrl` 超过 100 毫秒或连按第二次 `Tab` / `Shift+Tab` 立即呈现紧凑 MRU 列表，
+  - 按住 `Ctrl` 超过 100 毫秒或连按第二次 `Tab` / `Shift+Tab` 立即呈现无底栏按键提示的紧凑 MRU 列表，
     继续按 `Tab`（或 `↓`）向更早会话多跳、按 `Shift+Tab`（或 `↑`）反向回退；
   - 反向按 `Ctrl+Shift+Tab` 后先松 `Shift`（仍按住 `Ctrl`）不误提交，仅在松开 `Ctrl` 瞬间提交并关闭浮窗；
   - 支持 `Esc` / 窗口失焦 / 页面隐藏取消，支持鼠标直接点击或 `Enter` 立即切换，接入全局浮层协调与其他弹窗互斥。
