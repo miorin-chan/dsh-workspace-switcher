@@ -2,19 +2,19 @@ import type { SessionId } from './navigation-model'
 
 const HISTORY_LIMIT = 32
 
+/** Delay before showing the popup on the first Ctrl+Tab so quick taps switch without flashing. */
+export const REVEAL_DELAY_MS = 80
+
 export interface RecentSelection {
   readonly ids: readonly SessionId[]
   readonly index: number
+  readonly visible: boolean
   readonly failed: boolean
 }
 
 /**
  * Window-local MRU session history (supplemented by remaining recently active
  * sessions) and the frozen selection state for one keyboard switching gesture.
- *
- * Each step switches the active session and shows the picker immediately.
- * `visits` only promotes the landed session once the gesture ends, and
- * `cancel(true)` reverts to the origin session.
  */
 export function createRecentSessions(openSession: (id: SessionId) => void) {
   let visits: SessionId[] = []
@@ -22,54 +22,27 @@ export function createRecentSessions(openSession: (id: SessionId) => void) {
   let current: SessionId | undefined
   let available = (_id: SessionId) => false
   let selection: RecentSelection | null = null
-  let origin: SessionId | undefined
+  let handoff = false
+  let revealTimer: ReturnType<typeof setTimeout> | undefined
   const listeners = new Set<() => void>()
 
-  const recordVisit = (id: SessionId | undefined) => {
-    if (id === undefined || !available(id) || visits[0] === id) return
-    visits = [id, ...visits.filter(previous => previous !== id)].slice(0, HISTORY_LIMIT)
+  const clearTimer = () => {
+    if (revealTimer === undefined) return
+    clearTimeout(revealTimer)
+    revealTimer = undefined
   }
 
-  const publish = (next: RecentSelection | null) => {
+  const publish = (next: RecentSelection | null, closingForHandoff = handoff) => {
+    if (next === null || next.visible) clearTimer()
     selection = next
+    handoff = next === null && closingForHandoff
     for (const listener of [...listeners]) listener()
+    handoff = false
   }
 
-  const close = () => {
-    origin = undefined
+  const cancel = () => {
+    clearTimer()
     if (selection !== null) publish(null)
-  }
-
-  const open = (id: SessionId, next: RecentSelection): boolean => {
-    selection = next
-    if (id === current) return true
-    const previous = current
-    current = id
-    try {
-      openSession(id)
-      return true
-    } catch {
-      current = previous
-      publish({ ...next, failed: true })
-      return false
-    }
-  }
-
-  const cancel = (revert = false) => {
-    if (selection === null) return
-    const back = revert ? origin : undefined
-    const landed = current
-    close()
-    if (back !== undefined && back !== landed && available(back)) {
-      current = back
-      try {
-        openSession(back)
-        return
-      } catch {
-        current = landed
-      }
-    }
-    recordVisit(landed)
   }
 
   const candidates = (): SessionId[] =>
@@ -77,6 +50,7 @@ export function createRecentSessions(openSession: (id: SessionId) => void) {
 
   return {
     getSnapshot: () => selection,
+    isClosingForHandoff: () => handoff,
     subscribe(listener: () => void) {
       listeners.add(listener)
       return () => { listeners.delete(listener) }
@@ -84,21 +58,18 @@ export function createRecentSessions(openSession: (id: SessionId) => void) {
     observe(id: SessionId | undefined, isAvailable: typeof available, recentOrder: readonly SessionId[] = []) {
       available = isAvailable
       fallback = [...recentOrder]
-      if (current !== id) close()
+      if (current !== id) cancel()
       current = id
-      if (selection === null) {
-        recordVisit(id)
-        return
+      if (id !== undefined && available(id) && visits[0] !== id) {
+        visits = [id, ...visits.filter(previous => previous !== id)].slice(0, HISTORY_LIMIT)
       }
-      if (available(selection.ids[selection.index])) return
+      if (selection === null || available(selection.ids[selection.index])) return
       const nextIndex = selection.ids.findIndex(candidate => candidate !== current && available(candidate))
-      if (nextIndex < 0) close()
+      if (nextIndex < 0) cancel()
       else publish({ ...selection, index: nextIndex })
     },
-    canStep: () => selection !== null
-      ? selection.ids.some(available)
-      : candidates().some(id => id !== current),
-    step(direction: 1 | -1): boolean {
+    canStep: () => candidates().some(id => id !== current),
+    step(direction: 1 | -1, revealImmediately = false): boolean {
       const active = selection
       const opening = active === null
       const ids = opening ? candidates() : active.ids
@@ -107,30 +78,42 @@ export function createRecentSessions(openSession: (id: SessionId) => void) {
       const initial = start >= 0 ? start : direction === 1 ? -1 : 0
       for (let offset = 1; offset <= ids.length; offset++) {
         const index = (initial + direction * offset + ids.length * 2) % ids.length
-        const target = ids[index]
-        if (!available(target)) continue
-        if (opening) origin = current
-        const next: RecentSelection = { ids, index, failed: false }
-        if (!open(target, next)) return true
+        if (!available(ids[index])) continue
+        const visible = !opening || revealImmediately
+        const next: RecentSelection = { ids, index, visible, failed: false }
         publish(next)
+        if (!visible) {
+          clearTimer()
+          revealTimer = setTimeout(() => {
+            revealTimer = undefined
+            if (selection === next && !selection.visible) publish({ ...selection, visible: true })
+          }, REVEAL_DELAY_MS)
+        }
         return true
       }
       return false
     },
     confirm(id = selection?.ids[selection.index]) {
       if (selection === null) return
-      if (id === undefined || !available(id)) {
+      if (id === undefined || !available(id) || id === current) {
         cancel()
         return
       }
-      const clicked = selection.ids.indexOf(id)
-      if (!open(id, clicked >= 0 ? { ...selection, index: clicked } : selection)) return
-      recordVisit(id)
-      close()
+      const pending = selection
+      handoff = true
+      try {
+        openSession(id)
+        if (selection === pending) publish(null, true)
+      } catch {
+        handoff = false
+        if (selection === pending) publish({ ...pending, visible: true, failed: true })
+      } finally {
+        handoff = false
+      }
     },
     cancel,
     dispose() {
-      close()
+      cancel()
       listeners.clear()
     },
   }

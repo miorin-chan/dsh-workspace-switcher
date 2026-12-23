@@ -76,10 +76,10 @@
   在 `window` 捕获阶段监听 `Control` `keyup` 提交（`Shift` 抬起且 `ctrlKey` 仍为真时保持打开）。
   不走可编辑快捷键的 `shortcuts.register`，以避免 Electron 主进程 `before-input-event` 的
   `preventDefault()` 触发 Chromium `suppress_events_until_keydown_` 吞掉后续松键。
-  每次步进（`step`）均立即调用 `uiWorkspace.openSession` 切换主视图会话、
-  更新 `current` 并展开 `RecentSessionDialog`，不设显现延时定时器。
-  手势期间 `observe` 跳过 `visits` 重排，直到 `confirm`（松开 `Ctrl`、`Enter` 或点击行）或 `cancel()`（窗口失焦、
-  页面隐藏或切至其他受管浮层）收尾时才把当前会话置顶；显式取消（`cancel(true)`：
-  `Esc`、点遮罩或关闭按钮）切回起始会话（`origin`）。
-  `RecentSessionDialog` 用 `useEffect([open, activeId])` 在 `InputBar` 切换会话后将焦点保持在列表内。
+  首次按键后设置 80 毫秒防闪烁显现阈值（`REVEAL_DELAY_MS`）：
+  阈值内松开 `Ctrl` 直接切换且不挂载浮层；按住超过 80 毫秒、连按第二次 `Tab` / `Shift+Tab`、
+  按方向键或从其他受管浮层切入时展开无暗色模糊遮罩的轻浮 `RecentSessionDialog`（`.wsp-modal-layer-floating`，
+  柔和淡入且遵循 `prefers-reduced-motion`）。
+  `confirm` 真正切换到另一会话时以 `restoreFocus: false` 关闭浮层，由新会话的 `InputBar` 接管焦点；
+  取消或停留在原会话时保持默认焦点恢复。
   候选顺序以当前窗口访问记录优先，去重后顺接 `orderByRecency` 排序的其余未归档常规会话，上限 32 条。

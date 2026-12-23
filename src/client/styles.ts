@@ -234,12 +234,12 @@ export const CSS = `
   font-family: var(--dsw-font-family, inherit);
   animation: wsp-fade var(--ds-transition-duration, .2s) var(--ds-ease-in-out, cubic-bezier(.4, 0, .2, 1));
 }
-.wsp-modal-layer-snappy::before { animation: none; }
+.wsp-modal-layer-floating::before { display: none; }
 .wsp-dialog-compact {
   width: min(520px, 100%);
   height: auto;
   max-height: min(460px, calc(100dvh - 48px));
-  animation: none;
+  animation: wsp-float-in 100ms var(--ds-ease-in-out, cubic-bezier(.4, 0, .2, 1));
 }
 .wsp-recent-list { padding-block-start: 4px; outline: none; }
 .wsp-dialog-head {
@@ -425,13 +425,14 @@ export const CSS = `
   animation: wsp-spin .7s linear infinite;
 }
 @keyframes wsp-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes wsp-float-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 @keyframes wsp-pulse { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
 @keyframes wsp-spin { to { transform: rotate(360deg); } }
 @media (pointer: coarse) {
   .wsp-search-input { font-size: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .wsp-popover, .wsp-dialog, .wsp-modal-layer::before, .wsp-skeleton-icon,
+  .wsp-popover, .wsp-dialog, .wsp-dialog-compact, .wsp-modal-layer::before, .wsp-skeleton-icon,
   .wsp-skeleton-bar, .wsp-spinner { animation: none; }
 }
 @media (max-width: 640px) {

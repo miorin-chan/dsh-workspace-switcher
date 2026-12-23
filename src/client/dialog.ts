@@ -60,7 +60,7 @@ export function SwitcherDialog({
   return createPortal(h(React.Fragment, null,
     h('style', null, CSS),
     h('div', {
-      className: compact ? 'wsp-modal-layer wsp-modal-layer-snappy' : 'wsp-modal-layer',
+      className: compact ? 'wsp-modal-layer wsp-modal-layer-floating' : 'wsp-modal-layer',
       onMouseDown: (event: React.MouseEvent<HTMLDivElement>) => {
         if (event.target === event.currentTarget) onClose()
       },

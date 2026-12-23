@@ -73,6 +73,7 @@ export function createSwitcherControls(manager: OverlayManager) {
     chooserQuery: () => chooserQuery,
     pickWorkspace(id: WorkspaceId) { hero()?.onPick(id) },
     getSnapshot: mode,
+    isAnyOpen: () => manager.getSnapshot() !== null,
     subscribe: manager.subscribe,
     close: () => closeMode(true),
     // The next dialog owns focus as soon as it accepts the request.
@@ -241,11 +242,13 @@ export function installRecentSessionShortcut(
   }
 
   dispose.push(recent.subscribe(() => {
-    if (recent.getSnapshot() !== null) controls.openRecent()
-    else controls.dialogs.recent.close()
+    if (recent.getSnapshot()?.visible === true) controls.openRecent()
+    else controls.dialogs.recent.close(recent.isClosingForHandoff() ? { restoreFocus: false } : undefined)
   }))
   dispose.push(controls.subscribe(() => {
-    if (recent.getSnapshot() !== null && !controls.dialogs.recent.isOpen()) recent.cancel()
+    const snap = recent.getSnapshot()
+    if (snap === null || controls.dialogs.recent.isOpen()) return
+    if (snap.visible || controls.isAnyOpen()) recent.cancel()
   }))
 
   dispose.push(shortcuts.observeFixedInput(input => {
@@ -253,28 +256,29 @@ export function installRecentSessionShortcut(
     const { gesture, context } = input
     if (gesture.code !== 'Tab' || !gesture.control || gesture.alt || gesture.meta
       || gesture.composing || gesture.defaultPrevented) return
-    if ((recent.getSnapshot() === null && !allowed(context)) || !recent.canStep()) return
+    if (!allowed(context) || !recent.canStep()) return
     input.consume()
-    recent.step(gesture.shift ? -1 : 1)
+    recent.step(gesture.shift ? -1 : 1, controls.isAnyOpen() && !controls.dialogs.recent.isOpen())
   }))
 
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (recent.getSnapshot() === null || event.defaultPrevented || event.isComposing) return
+      const snap = recent.getSnapshot()
+      if (snap === null || event.defaultPrevented || event.isComposing) return
       if (event.key === 'Escape') {
         event.preventDefault()
         event.stopPropagation()
-        recent.cancel(true)
+        recent.cancel()
       } else if (event.key === 'Enter') {
         const target = event.target instanceof HTMLElement ? event.target : null
-        if (target?.closest?.('button:not([role="option"])') != null) return
+        if (snap.visible && target?.closest?.('button:not([role="option"])') != null) return
         event.preventDefault()
         event.stopPropagation()
         recent.confirm()
       } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault()
         event.stopPropagation()
-        recent.step(event.key === 'ArrowDown' ? 1 : -1)
+        recent.step(event.key === 'ArrowDown' ? 1 : -1, true)
       }
     }
     const onKeyUp = (event: KeyboardEvent) => {
