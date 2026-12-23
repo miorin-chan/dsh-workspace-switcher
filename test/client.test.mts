@@ -99,7 +99,7 @@ const {
   HEADER_ORDER, HEADER_BUTTON_STORAGE_KEY, createHeaderButtonPreference,
   buildNavigation, chooseSession, filterTree, flattenTree, initialExpansion, remoteSearchQuery, searchSessions,
   startSearch, stepNavigationIndex,
-  createGroupingPreferences, createRecentSessions, createViewPreferences, moveSession, sessionStatuses, REVEAL_DELAY_MS,
+  createGroupingPreferences, createRecentSessions, createViewPreferences, moveSession, sessionStatuses,
 } = plugin.__test
 
 test('arrow navigation steps from the current row and clamps repeated moves at both ends', () => {
@@ -1058,8 +1058,7 @@ test('quick actions use the exact live official action and dispose the occurrenc
 })
 
 
-test('Ctrl+Tab switches immediately with 100ms delayed popup, deferred MRU commit, Escape revert, blur settle, and active fallback', t => {
-  t.mock.timers.enable({ apis: ['setTimeout'] })
+test('Ctrl+Tab switches and shows picker immediately, defers MRU commit, reverts on Escape, settles on blur, and uses active fallback', t => {
   const listenerCounts = () => [
     windowListeners.get('keydown')?.size ?? 0,
     windowListeners.get('keyup')?.size ?? 0,
@@ -1115,20 +1114,16 @@ test('Ctrl+Tab switches immediately with 100ms delayed popup, deferred MRU commi
   assert.equal(emitFixedKey({ code: 'Tab', control: true }, { modal: 'other', region: 'editable' }), false)
   assert.equal(emitFixedKey({ code: 'Tab', control: true }, { modal: null, region: 'terminal' }), false)
 
-  // Quick tap (< 100ms): switches IMMEDIATELY on keydown while popup stays hidden, and keyup does not double-open.
+  // First Ctrl+Tab switches session AND opens picker immediately; releasing Ctrl closes it without double-opening.
   assert.equal(emitFixedKey({ code: 'Tab', control: true }), true)
   assert.deepEqual(opened, ['b'])
-  assert.equal(actions.recent.getSnapshot()?.visible, false)
-  assert.equal(actions.controls.getSnapshot(), null)
-  t.mock.timers.tick(50)
-  assert.equal(actions.controls.getSnapshot(), null)
+  assert.equal(actions.controls.getSnapshot(), 'recent')
+  assert.equal(actions.recent.getSnapshot()?.index, 1) // 'b'
   emitTargetEvent(windowListeners, 'keyup', { key: 'Control', code: 'ControlLeft', ctrlKey: false })
   assert.deepEqual(opened, ['b'])
   assert.equal(actions.controls.getSnapshot(), null)
-  t.mock.timers.tick(200)
-  assert.equal(actions.controls.getSnapshot(), null)
 
-  // Next quick tap immediately toggles back to 'a' because 'b' was promoted on release.
+  // Next Ctrl+Tab immediately toggles back to 'a' because 'b' was promoted on release.
   assert.equal(emitFixedKey({ code: 'Tab', control: true }), true)
   assert.deepEqual(opened, ['b', 'a'])
   emitTargetEvent(windowListeners, 'keyup', { key: 'Control', code: 'ControlLeft', ctrlKey: false })
@@ -1138,21 +1133,13 @@ test('Ctrl+Tab switches immediately with 100ms delayed popup, deferred MRU commi
   observe('b', null)
   observe('c', null)
   // Now visits = [c, b, a], fallback = [parent].
-  // Hold Ctrl past 100ms -> switches immediately to 'b' at 0ms, then popup reveals at 100ms and stays open while held.
+  // Multi-hop forward to 'b' -> 'a', then reverse via Ctrl+Shift+Tab back to 'b';
+  // releasing Shift keeps it open, and releasing Ctrl commits 'b' without promoting intermediate 'a' ahead of 'c'.
   opened.length = 0
   assert.equal(emitFixedKey({ code: 'Tab', control: true }), true)
   assert.deepEqual(opened, ['b'])
-  assert.equal(actions.controls.getSnapshot(), null)
-  t.mock.timers.tick(REVEAL_DELAY_MS)
-  assert.equal(actions.recent.getSnapshot()?.visible, true)
   assert.equal(actions.controls.getSnapshot(), 'recent')
   assert.equal(actions.recent.getSnapshot()?.index, 1) // 'b'
-  t.mock.timers.tick(2000)
-  assert.equal(actions.controls.getSnapshot(), 'recent')
-  assert.deepEqual(opened, ['b'])
-
-  // Multi-hop forward to 'a' (immediate), then reverse via Ctrl+Shift+Tab back to 'b' (immediate);
-  // releasing Shift keeps it open, and releasing Ctrl commits 'b' without promoting intermediate 'a' ahead of 'c'.
   assert.equal(emitFixedKey({ code: 'Tab', control: true }, { modal: 'dsh-global-overlay', region: 'page' }), true)
   assert.equal(actions.recent.getSnapshot()?.index, 2) // 'a'
   assert.deepEqual(opened, ['b', 'a'])
@@ -1166,32 +1153,24 @@ test('Ctrl+Tab switches immediately with 100ms delayed popup, deferred MRU commi
   assert.deepEqual(opened, ['b', 'a', 'b'])
   assert.equal(actions.controls.getSnapshot(), null)
 
-  // Visits is now [b, c, a, parent]: fast multi-hop (2nd Tab at 40ms < 100ms) switches immediately on each press
-  // and reveals the popup on the 2nd Tab!
+  // Visits is now [b, c, a, parent]: stepping to 'c' -> 'a' then switching to Mod+Shift+K settles on 'a' without reverting.
   opened.length = 0
   assert.equal(emitFixedKey({ code: 'Tab', control: true }), true)
-  assert.deepEqual(opened, ['c'])
-  assert.equal(actions.controls.getSnapshot(), null)
-  t.mock.timers.tick(40)
   assert.equal(emitFixedKey({ code: 'Tab', control: true }), true)
   assert.deepEqual(opened, ['c', 'a'])
-  assert.equal(actions.recent.getSnapshot()?.visible, true)
   assert.equal(actions.controls.getSnapshot(), 'recent')
   assert.equal(actions.recent.getSnapshot()?.index, 2) // 'a'
-
-  // Switching to Mod+Shift+K settles cleanly on 'a' without reverting, and releasing Ctrl does nothing.
   commands.get('workspace.switcher').resolve({ modal: 'dsh-global-overlay', region: 'page' }).run()
   assert.equal(actions.controls.getSnapshot(), 'workspaces')
   assert.equal(actions.recent.getSnapshot(), null)
   emitTargetEvent(windowListeners, 'keyup', { key: 'Control', code: 'ControlLeft', ctrlKey: false })
   assert.deepEqual(opened, ['c', 'a'])
 
-  // Pressing Ctrl+Tab while another overlay is open immediately switches (from 'a' to 'b') and reveals recent.
+  // Pressing Ctrl+Tab while another overlay is open immediately switches (from 'a' to 'b') and hands off to recent.
   opened.length = 0
   assert.equal(emitFixedKey({ code: 'Tab', control: true }, { modal: 'dsh-global-overlay', region: 'editable' }), true)
   assert.deepEqual(opened, ['b'])
   assert.equal(actions.controls.getSnapshot(), 'recent')
-  assert.equal(actions.recent.getSnapshot()?.visible, true)
 
   // Escape explicitly cancels and reverts back to 'a' without reordering visits.
   emitTargetEvent(windowListeners, 'keydown', { key: 'Escape' })
@@ -1199,18 +1178,16 @@ test('Ctrl+Tab switches immediately with 100ms delayed popup, deferred MRU commi
   assert.deepEqual(opened, ['b', 'a'])
   assert.equal(liveSession, 'a')
 
-  // Blur settles on the already-switched session ('b') without reverting and cancels the delayed popup.
+  // Blur settles on the already-switched session ('b') without reverting.
   opened.length = 0
   assert.equal(emitFixedKey({ code: 'Tab', control: true }), true)
   assert.deepEqual(opened, ['b'])
   emitTargetEvent(windowListeners, 'blur')
   assert.equal(actions.recent.getSnapshot(), null)
   assert.equal(actions.controls.getSnapshot(), null)
-  t.mock.timers.tick(200)
-  assert.equal(actions.controls.getSnapshot(), null)
   assert.deepEqual(opened, ['b'])
 
-  // Clicking a different row in the popup switches to it; clicking the already-live row commits without reopening.
+  // Clicking a different row in the popup switches to it.
   opened.length = 0
   assert.equal(emitFixedKey({ code: 'Tab', control: true }), true) // 'b' -> 'a'
   assert.deepEqual(opened, ['a'])
@@ -1227,8 +1204,7 @@ test('Ctrl+Tab switches immediately with 100ms delayed popup, deferred MRU commi
   assert.deepEqual(opened, ['parent'])
   assert.equal(livePanel, null)
 
-  // Open failure on step immediately reveals dialog with failed: true (even before 100ms);
-  // releasing Ctrl retries and keeps the dialog open on failure; Escape closes cleanly without reopening.
+  // Open failure on step shows dialog with failed: true; releasing Ctrl retries and keeps it open; Escape closes cleanly.
   observe('c', null)
   let failOpen = true
   ctx.uiWorkspace.openSession = id => {
@@ -1238,7 +1214,6 @@ test('Ctrl+Tab switches immediately with 100ms delayed popup, deferred MRU commi
   }
   assert.equal(emitFixedKey({ code: 'Tab', control: true }), true)
   assert.equal(actions.recent.getSnapshot()?.failed, true)
-  assert.equal(actions.recent.getSnapshot()?.visible, true)
   assert.equal(actions.controls.getSnapshot(), 'recent')
   emitTargetEvent(windowListeners, 'keyup', { key: 'Control', code: 'ControlLeft', ctrlKey: false })
   assert.equal(actions.recent.getSnapshot()?.failed, true)
@@ -1250,7 +1225,7 @@ test('Ctrl+Tab switches immediately with 100ms delayed popup, deferred MRU commi
   assert.equal(actions.controls.getSnapshot(), null)
   assert.deepEqual(opened, [])
 
-  // Unload cleans up every fixed command, listener, and timer.
+  // Unload cleans up every fixed command and listener.
   for (const { dispose } of effects.reverse()) dispose()
   assert.equal(fixedCommands.size, 0)
   assert.equal(fixedInputListeners.size, 0)
@@ -1279,9 +1254,9 @@ test('Ctrl+Tab does not register fixed shortcuts on Web, passes through when no 
   actions.recent.observe(undefined, id => id === 'only', ['only'])
   assert.equal(desktop.emitFixedKey({ code: 'Tab', control: true }), true)
   assert.deepEqual(opened, ['only'])
+  assert.equal(actions.controls.getSnapshot(), 'recent')
   actions.recent.observe('only', id => id === 'only', ['only'])
   assert.equal(desktop.emitFixedKey({ code: 'Tab', control: true }), true)
-  assert.equal(actions.recent.getSnapshot()?.visible, true)
   assert.deepEqual(opened, ['only'])
   emitTargetEvent(windowListeners, 'keydown', { key: 'Escape' })
   assert.equal(actions.recent.getSnapshot(), null)
@@ -1443,7 +1418,7 @@ test('recent session dialog omits the bottom keyboard-hint footer while keeping 
     })
 
     render()
-    assert.equal(actions.recent.step(1, true), true)
+    assert.equal(actions.recent.step(1), true)
     assert.equal(actions.recent.getSnapshot()?.failed, false)
     sessions.byId.a.retainedBy = {}
     sessions.byId.b.retainedBy = { mainView: 1 }

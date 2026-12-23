@@ -65,7 +65,7 @@ import { buildNavigation, filterTree, flattenTree, initialExpansion, searchSessi
 import { HERO_SLOT, heroInjection, registerLocale } from './remote'
 import { remoteSearchQuery, startSearch } from './search'
 import { sessionStatuses } from './session-presentation'
-import { createRecentSessions, REVEAL_DELAY_MS } from './recent-sessions'
+import { createRecentSessions } from './recent-sessions'
 import { createSwitcherControls, installRecentSessionShortcut, installSwitcherShortcuts } from './shortcuts'
 import { createViewPreferences, moveSession } from './view-preferences'
 import { placeWorkspacePopover, WorkspacePicker, type WorkspacePickerProps } from './view'
@@ -193,7 +193,6 @@ export const __test = {
   createHeaderButtonPreference,
   createRecentSessions,
   createViewPreferences,
-  REVEAL_DELAY_MS,
   SwitcherHeaderPill,
   SwitcherSettings,
   moveSession,

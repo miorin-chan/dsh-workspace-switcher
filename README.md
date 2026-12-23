@@ -15,8 +15,7 @@ Search and switch sessions, browse the workspace tree, or choose a folder for a 
   Session, workspace, and Activity hub dialogs share one slot: opening another dialog's shortcut switches to it,
   so only one dialog is visible at a time.
 - **Ctrl+Tab** / **Ctrl+Shift+Tab** (fixed Desktop shortcuts listed in **Settings → Shortcuts**) cycle recent sessions
-  in MRU order: every press switches the active session immediately with no lag,
-  while the compact MRU picker itself waits 100 ms (or a second `Tab` / `Shift+Tab`) so quick taps never flash a popup.
+  in MRU order: every press switches the active session and opens the compact MRU picker immediately with no delay.
   Releasing `Ctrl` closes the picker and commits the landed session to the top
   of recency (`Esc` reverts to where you started; click or `Enter` confirms).
   Visits in the current window come first, followed by remaining recently active unarchived regular sessions.

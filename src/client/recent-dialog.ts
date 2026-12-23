@@ -51,24 +51,24 @@ export function RecentSessionDialog({
 
   const activeId = selection?.ids[selection.index]
   const activePosition = visibleRows.findIndex(row => row.id === activeId)
-  const visible = selection !== null && selection.visible
+  const open = selection !== null
 
   // Runs after InputBar's passive effect so live session switches keep focus inside the open dialog.
   React.useEffect(() => {
-    if (visible) listRef.current?.focus({ preventScroll: true })
-  }, [visible, activeId])
+    if (open) listRef.current?.focus({ preventScroll: true })
+  }, [open, activeId])
 
   React.useLayoutEffect(() => {
-    if (!visible || activePosition < 0) return
+    if (!open || activePosition < 0) return
     document.getElementById(`${listId}-${activePosition}`)?.scrollIntoView({
       block: 'nearest', inline: 'nearest', behavior: 'instant',
     })
-  }, [visible, activePosition, listId])
+  }, [open, activePosition, listId])
 
-  if (!visible) return null
+  if (selection === null) return null
 
   const optionId = (i: number) => `${listId}-${i}`
-  // Escape, Enter, and Arrows are handled in capture phase by `shortcuts.ts` so they also work before reveal.
+  // Escape, Enter, and Arrows are handled in capture phase by `shortcuts.ts`.
   const onKeyDown: React.KeyboardEventHandler<HTMLDivElement> = event => {
     if (!event.defaultPrevented && !event.ctrlKey && !event.altKey && !event.metaKey) trapTab(event, panelRef.current)
   }
