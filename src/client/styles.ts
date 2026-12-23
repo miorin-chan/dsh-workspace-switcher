@@ -420,7 +420,7 @@ export const CSS = `
 @media (prefers-reduced-motion: reduce) { .wsp-tree-arrow { transition: none; } }
 .wsp-dialog-count { margin-inline-start: auto; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-tertiary); }
 .wsp-spinner {
-  width: 12px; height: 12px; border-radius: 50%;
+  width: 12px; height: 12px; border-radius: 50%; corner-shape: round;
   border: 1.5px solid currentColor; border-right-color: transparent;
   animation: wsp-spin .7s linear infinite;
 }
