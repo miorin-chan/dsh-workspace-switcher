@@ -1,5 +1,5 @@
 import type { Context } from '@deepseek-ai/cordis'
-import type {} from '@deepseek-ai/dsh-client-shortcuts/client'
+import type { ShortcutBinding } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { OVERLAY_MODAL, type OverlayHandle, type OverlayManager } from '@miorin/dsh-global-overlay'
 import { NS } from './labels'
 import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
@@ -7,13 +7,16 @@ import type { WorkspacePickerProps } from './view'
 import type { createRecentSessions } from './recent-sessions'
 
 export type SwitcherMode = 'sessions' | 'workspaces'
+export type SwitcherOverlayMode = SwitcherMode | 'recent'
 export const SWITCHER_DIALOG_IDS = {
   sessions: 'dsh-workspace-switcher:sessions',
   workspaces: 'dsh-workspace-switcher:workspaces',
+  recent: 'dsh-workspace-switcher:recent',
 } as const
 export interface SwitcherDialogs {
   readonly sessions: OverlayHandle
   readonly workspaces: OverlayHandle
+  readonly recent: OverlayHandle
 }
 
 type HeroProps = Pick<WorkspacePickerProps, 'onPick' | 'onClose' | 'selectedId' | 'anchorRef'>
@@ -45,9 +48,13 @@ export function createSwitcherControls(manager: OverlayManager) {
   const dialogs: SwitcherDialogs = {
     sessions: manager.register(SWITCHER_DIALOG_IDS.sessions, { fallbackFocus }),
     workspaces: manager.register(SWITCHER_DIALOG_IDS.workspaces, { fallbackFocus }),
+    recent: manager.register(SWITCHER_DIALOG_IDS.recent, { fallbackFocus }),
   }
-  const mode = (): SwitcherMode | null =>
-    dialogs.sessions.isOpen() ? 'sessions' : dialogs.workspaces.isOpen() ? 'workspaces' : null
+  const mode = (): SwitcherOverlayMode | null =>
+    dialogs.sessions.isOpen() ? 'sessions'
+      : dialogs.workspaces.isOpen() ? 'workspaces'
+        : dialogs.recent.isOpen() ? 'recent'
+          : null
   const closeMode = (restoreFocus: boolean): void => {
     const current = mode()
     if (current === null) return
@@ -66,10 +73,19 @@ export function createSwitcherControls(manager: OverlayManager) {
     chooserQuery: () => chooserQuery,
     pickWorkspace(id: WorkspaceId) { hero()?.onPick(id) },
     getSnapshot: mode,
+    isAnyOpen: () => manager.getSnapshot() !== null,
     subscribe: manager.subscribe,
     close: () => closeMode(true),
     // The next dialog owns focus as soon as it accepts the request.
     closeForHandoff: () => closeMode(false),
+    openRecent() {
+      if (manager.getSnapshot() === null) hero()?.onClose()
+      chooserQuery = ''
+      dialogs.recent.open()
+    },
+    closeRecent() {
+      if (dialogs.recent.isOpen()) dialogs.recent.close()
+    },
     openChooser(query?: string) {
       const initial = query ?? heroQuery
       if (mode() === null) hero()?.onClose()
@@ -90,6 +106,7 @@ export function createSwitcherControls(manager: OverlayManager) {
     dispose() {
       dialogs.sessions.dispose()
       dialogs.workspaces.dispose()
+      dialogs.recent.dispose()
     },
   }
 }
@@ -181,24 +198,131 @@ export function installSwitcherShortcuts(ctx: Context, controls: ReturnType<type
   return () => { for (const release of dispose.reverse()) release() }
 }
 
-/** Open the last visited session as soon as the shortcut is pressed. */
-export function installPreviousSessionShortcut(ctx: Context, recent: ReturnType<typeof createRecentSessions>): () => void {
+function fixedKeycaps(shortcuts: ShortcutService, binding: ShortcutBinding): readonly string[] {
+  if (typeof shortcuts.describeBinding === 'function') return shortcuts.describeBinding(binding).keys
+  const shift = binding.modifiers.includes('shift')
+  if (shortcuts.platform === 'macos') return shift ? ['⌃', '⇧', 'Tab'] : ['⌃', 'Tab']
+  if (shortcuts.platform === 'windows') return shift ? ['Ctrl', '+', 'Shift', '+', 'Tab'] : ['Ctrl', '+', 'Tab']
+  return shift ? ['Ctrl', 'Shift', 'Tab'] : ['Ctrl', 'Tab']
+}
+
+function isControlRelease(event: KeyboardEvent): boolean {
+  return (event.key === 'Control' || event.code === 'ControlLeft' || event.code === 'ControlRight') && !event.ctrlKey
+}
+
+/**
+ * VS Code-style MRU session switcher on Desktop (`Ctrl+Tab` / `Ctrl+Shift+Tab`).
+ *
+ * Uses `registerFixed` + `observeFixedInput` instead of `shortcuts.register` so
+ * Electron's `before-input-event` does not `preventDefault()` `Tab` keydown,
+ * which would trigger Chromium's `suppress_events_until_keydown_` and swallow
+ * the trailing `Control` keyup. Releasing `Shift` while `Control` remains held
+ * keeps the list open until `Control` itself is released.
+ */
+export function installRecentSessionShortcut(
+  ctx: Context,
+  controls: ReturnType<typeof createSwitcherControls>,
+  recent: ReturnType<typeof createRecentSessions>,
+): () => void {
+  const { shortcuts } = ctx
+  if (shortcuts.runtime !== 'desktop' || typeof shortcuts.observeFixedInput !== 'function') return () => {}
+
   const t = ctx.locale.bind(NS)
-  const binding = { code: 'Tab', modifiers: ['control'] } as const
-  try {
-    return ctx.shortcuts.register({
-      id: 'workspace.recentSession' as ShortcutCommand['id'],
-      label: () => t('recentSession.previous'), aliases: [],
-      defaults: { 'desktop:macos': binding, 'desktop:windows': binding },
-      regions: ['page', 'editable'], modals: [],
-      resolve: ({ modal, region }) => {
-        if (modal !== null || region === 'terminal') return { status: 'pass' }
-        const run = recent.previous()
-        return run === undefined ? { status: 'pass' } : { status: 'handled', run }
-      },
-    })
-  } catch (error) {
-    console.warn('workspace-switcher: could not register previous session shortcut', error)
-    return () => {}
+  const dispose: (() => void)[] = []
+
+  const forwardBinding: ShortcutBinding = { code: 'Tab', modifiers: ['control'] }
+  const backwardBinding: ShortcutBinding = { code: 'Tab', modifiers: ['control', 'shift'] }
+  if (typeof shortcuts.registerFixed === 'function') {
+    for (const [id, labelKey, binding] of [
+      ['workspace.recentSession', 'recentSession.next', forwardBinding],
+      ['workspace.recentSessionReverse', 'recentSession.previous', backwardBinding],
+    ] as const) {
+      try {
+        dispose.push(shortcuts.registerFixed({
+          id: id as ShortcutCommand['id'],
+          label: () => t(labelKey),
+          keys: fixedKeycaps(shortcuts, binding),
+          bindings: [binding],
+          group: 'application',
+        }))
+      } catch (error) {
+        console.warn(`workspace-switcher: could not register fixed ${id}`, error)
+      }
+    }
   }
+
+  let recentOverlayOpen = controls.dialogs.recent.isOpen()
+  dispose.push(recent.subscribe(() => {
+    const snap = recent.getSnapshot()
+    if (snap?.visible === true) {
+      if (!controls.dialogs.recent.isOpen()) controls.openRecent()
+    } else if (controls.dialogs.recent.isOpen()) {
+      controls.closeRecent()
+    }
+    recentOverlayOpen = controls.dialogs.recent.isOpen()
+  }))
+  dispose.push(controls.subscribe(() => {
+    const isOpen = controls.dialogs.recent.isOpen()
+    const anotherOpen = controls.isAnyOpen() && !isOpen
+    if ((recentOverlayOpen && !isOpen) || anotherOpen) recent.cancel()
+    recentOverlayOpen = isOpen
+  }))
+
+  dispose.push(shortcuts.observeFixedInput(input => {
+    if (input.type !== 'keydown') return
+    const { gesture, context } = input
+    if (gesture.code !== 'Tab' || !gesture.control || gesture.alt || gesture.meta
+      || gesture.composing || gesture.defaultPrevented) return
+    if (!allowed(context) || !recent.canStep()) return
+    input.consume()
+    const direction = gesture.shift ? -1 : 1
+    recent.step(direction, { revealImmediately: controls.isAnyOpen() && !controls.dialogs.recent.isOpen() })
+  }))
+
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const snap = recent.getSnapshot()
+      if (snap === null || event.defaultPrevented || event.isComposing) return
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        recent.cancel()
+      } else if (event.key === 'Enter') {
+        const target = event.target instanceof HTMLElement ? event.target : null
+        if (snap.visible && target?.closest?.('button:not([role="option"])') != null) return
+        event.preventDefault()
+        event.stopPropagation()
+        recent.confirm()
+      } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault()
+        event.stopPropagation()
+        recent.step(event.key === 'ArrowDown' ? 1 : -1, { revealImmediately: true })
+      }
+    }
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (recent.getSnapshot() === null) return
+      if (isControlRelease(event)) recent.confirm()
+    }
+    const onBlur = () => { recent.cancel() }
+    const onVisibilityChange = () => {
+      if (typeof document !== 'undefined' && document.hidden) recent.cancel()
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    window.addEventListener('keyup', onKeyUp, true)
+    window.addEventListener('blur', onBlur)
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      document.addEventListener('visibilitychange', onVisibilityChange)
+    }
+    dispose.push(() => {
+      window.removeEventListener('keydown', onKeyDown, true)
+      window.removeEventListener('keyup', onKeyUp, true)
+      window.removeEventListener('blur', onBlur)
+      if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+        document.removeEventListener('visibilitychange', onVisibilityChange)
+      }
+    })
+  }
+
+  dispose.push(() => { recent.cancel() })
+  return () => { for (const release of dispose.reverse()) release() }
 }

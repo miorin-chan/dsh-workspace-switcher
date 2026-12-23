@@ -234,6 +234,20 @@ export const CSS = `
   font-family: var(--dsw-font-family, inherit);
   animation: wsp-fade var(--ds-transition-duration, .2s) var(--ds-ease-in-out, cubic-bezier(.4, 0, .2, 1));
 }
+.wsp-modal-layer-snappy::before { animation: none; }
+.wsp-dialog-compact {
+  width: min(520px, 100%);
+  height: auto;
+  max-height: min(460px, calc(100dvh - 48px));
+  animation: none;
+}
+.wsp-recent-list { padding-block-start: 4px; outline: none; }
+.wsp-recent-list:focus { outline: none; }
+.wsp-recent-hint {
+  flex: 1; min-width: 0;
+  font-size: 12px; line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+}
 .wsp-dialog-head {
   flex: none;
   display: flex; align-items: center; gap: 4px;
@@ -432,7 +446,22 @@ export const CSS = `
     width: 100%; height: 100%;
     border-radius: var(--dsw-radius-lg);
   }
-  .wsp-dialog-head { padding: 14px 12px 6px 16px; }
+  .wsp-dialog-compact { height: auto; max-height: calc(100dvh - 20px); }
+  .wsp-modal-layer-snappy::before { animation: none; }
+.wsp-dialog-compact {
+  width: min(520px, 100%);
+  height: auto;
+  max-height: min(460px, calc(100dvh - 48px));
+  animation: none;
+}
+.wsp-recent-list { padding-block-start: 4px; outline: none; }
+.wsp-recent-list:focus { outline: none; }
+.wsp-recent-hint {
+  flex: 1; min-width: 0;
+  font-size: 12px; line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+}
+.wsp-dialog-head { padding: 14px 12px 6px 16px; }
   .wsp-dialog-search { padding: 0 16px 10px; }
   .wsp-dialog-search-tools { --wsp-menu-inset: 16px; }
   .wsp-dialog-body { padding: 0 16px 10px; }

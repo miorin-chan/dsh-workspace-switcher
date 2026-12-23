@@ -65,8 +65,8 @@ import { buildNavigation, filterTree, flattenTree, initialExpansion, searchSessi
 import { HERO_SLOT, heroInjection, registerLocale } from './remote'
 import { remoteSearchQuery, startSearch } from './search'
 import { sessionStatuses } from './session-presentation'
-import { createRecentSessions } from './recent-sessions'
-import { createSwitcherControls, installPreviousSessionShortcut, installSwitcherShortcuts } from './shortcuts'
+import { createRecentSessions, REVEAL_DELAY_MS } from './recent-sessions'
+import { createSwitcherControls, installRecentSessionShortcut, installSwitcherShortcuts } from './shortcuts'
 import { createViewPreferences, moveSession } from './view-preferences'
 import { placeWorkspacePopover, WorkspacePicker, type WorkspacePickerProps } from './view'
 
@@ -130,6 +130,7 @@ export function apply(ctx: Context): void {
     },
   }
   const recent = createRecentSessions(actions.openSession)
+  ctx.effect(() => () => recent.dispose(), `${NS}: recent sessions`)
   ctx.effect(() => ctx.slots.inject('shell.overlay', () => ctx.slots.register({
     name: 'shell.overlay', id: NS, locale: NS,
     inject: () => {
@@ -159,7 +160,7 @@ export function apply(ctx: Context): void {
   }, (props: PropsRuntime<typeof CONFIG_SLOT> & PropsLocale<typeof NS>) =>
     React.createElement(SwitcherSettings, { ...props, headerButton }))), `${NS}: settings`)
   ctx.effect(() => installSwitcherShortcuts(ctx, controls), `${NS}: shortcuts`)
-  ctx.effect(() => installPreviousSessionShortcut(ctx, recent), `${NS}: previous session shortcut`)
+  ctx.effect(() => installRecentSessionShortcut(ctx, controls, recent), `${NS}: recent session shortcut`)
 
   function HeroPicker(props: WorkspacePickerProps) {
     const current = React.useRef(props)
@@ -190,7 +191,9 @@ export const __test = {
   placeWorkspacePopover,
   createGroupingPreferences,
   createHeaderButtonPreference,
+  createRecentSessions,
   createViewPreferences,
+  REVEAL_DELAY_MS,
   SwitcherHeaderPill,
   SwitcherSettings,
   moveSession,

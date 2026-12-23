@@ -27,10 +27,38 @@ test('workspace navigation highlights the cursor independently of selection', ()
 
 /** Capture the module registration the browser module loader would receive. */
 let registration
+const windowListeners = new Map()
+const documentListeners = new Map()
+function addTargetListener(map, type, listener) {
+  let set = map.get(type)
+  if (!set) { set = new Set(); map.set(type, set) }
+  set.add(listener)
+}
+function removeTargetListener(map, type, listener) {
+  map.get(type)?.delete(listener)
+}
+function emitTargetEvent(map, type, event = {}) {
+  const payload = {
+    defaultPrevented: false,
+    isComposing: false,
+    preventDefault() { this.defaultPrevented = true },
+    stopPropagation() { this.propagationStopped = true },
+    ...event,
+  }
+  for (const listener of [...(map.get(type) ?? [])]) listener(payload)
+  return payload
+}
 globalThis.HTMLElement = class HTMLElement {}
-globalThis.document = { activeElement: null }
+globalThis.document = {
+  activeElement: null,
+  hidden: false,
+  addEventListener: (type, listener) => addTargetListener(documentListeners, type, listener),
+  removeEventListener: (type, listener) => removeTargetListener(documentListeners, type, listener),
+}
 globalThis.window = {
   requestAnimationFrame: callback => callback(),
+  addEventListener: (type, listener) => addTargetListener(windowListeners, type, listener),
+  removeEventListener: (type, listener) => removeTargetListener(windowListeners, type, listener),
   __ModuleLoader__: {
     load(entry) {
       registration = entry
@@ -69,7 +97,7 @@ const {
   HEADER_ORDER, HEADER_BUTTON_STORAGE_KEY, createHeaderButtonPreference,
   buildNavigation, chooseSession, filterTree, flattenTree, initialExpansion, remoteSearchQuery, searchSessions,
   startSearch, stepNavigationIndex,
-  createGroupingPreferences, createViewPreferences, moveSession, sessionStatuses,
+  createGroupingPreferences, createRecentSessions, createViewPreferences, moveSession, sessionStatuses, REVEAL_DELAY_MS,
 } = plugin.__test
 
 test('arrow navigation steps from the current row and clamps repeated moves at both ends', () => {
@@ -92,6 +120,8 @@ function fakeContext() {
   const registrations = []
   const catalogListeners = new Set()
   const commands = new Map()
+  const fixedCommands = new Map()
+  const fixedInputListeners = new Set()
   const track = dispose => {
     let done = false
     const stop = () => {
@@ -110,6 +140,28 @@ function fakeContext() {
       commands.delete(command.id)
       for (const listener of catalogListeners) listener()
     }
+  }
+  const registerFixed = command => {
+    fixedCommands.set(command.id, command)
+    return () => { fixedCommands.delete(command.id) }
+  }
+  const observeFixedInput = listener => {
+    fixedInputListeners.add(listener)
+    return () => { fixedInputListeners.delete(listener) }
+  }
+  const emitFixedKey = (gesture, context = { modal: null, region: 'editable' }) => {
+    let consumed = false
+    const input = {
+      type: 'keydown',
+      gesture: {
+        code: 'Tab', control: false, alt: false, shift: false, meta: false,
+        repeat: false, composing: false, defaultPrevented: false, ...gesture,
+      },
+      context,
+      consume: () => { consumed = true },
+    }
+    for (const listener of [...fixedInputListeners]) listener(input)
+    return consumed
   }
   const ctx = {
     effect(install, label) {
@@ -148,6 +200,7 @@ function fakeContext() {
     },
     shortcuts: {
       runtime: 'desktop', platform: 'macos', registry: { commands }, register,
+      registerFixed, observeFixedInput,
       catalog: { subscribe: listener => {
         catalogListeners.add(listener)
         return () => { catalogListeners.delete(listener) }
@@ -158,7 +211,7 @@ function fakeContext() {
     uiWorkspace: { pickDirectory: async () => null },
     workspaces: { create: async input => ({ workspaceId: 'ws-created', path: input.path }) },
   }
-  return { ctx, effects, dictionaries, registrations, commands }
+  return { ctx, effects, dictionaries, registrations, commands, fixedCommands, fixedInputListeners, emitFixedKey }
 }
 
 test('centers the narrow shortlist above the New Session workspace button', () => {
@@ -1003,53 +1056,160 @@ test('quick actions use the exact live official action and dispose the occurrenc
 })
 
 
-test('Ctrl+Tab skips hidden and deleted visits, opens the previous conversation and can switch back', t => {
-  const { ctx, effects, registrations, commands } = fakeContext()
+test('Ctrl+Tab uses fixed Desktop shortcuts, 100ms anti-flicker reveal, multi-hop cycling, Shift-release tolerance, and active fallback', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const listenerCounts = () => [
+    windowListeners.get('keydown')?.size ?? 0,
+    windowListeners.get('keyup')?.size ?? 0,
+    windowListeners.get('blur')?.size ?? 0,
+    documentListeners.get('visibilitychange')?.size ?? 0,
+  ]
+  const before = listenerCounts()
+  const { ctx, effects, registrations, commands, fixedCommands, fixedInputListeners, emitFixedKey } = fakeContext()
   const opened = []
   ctx.uiWorkspace.openSession = id => { opened.push(id) }
   plugin.apply(ctx)
+
+  // Must register via registerFixed (not editable shortcuts.register) so Electron before-input-event
+  // does not preventDefault Tab keydown and suppress trailing Control keyup.
+  assert.equal(commands.has('workspace.recentSession'), false)
+  assert.equal(commands.has('workspace.recentSessionReverse'), false)
+  assert.deepEqual(fixedCommands.get('workspace.recentSession')?.bindings, [{ code: 'Tab', modifiers: ['control'] }])
+  assert.deepEqual(fixedCommands.get('workspace.recentSessionReverse')?.bindings, [{ code: 'Tab', modifiers: ['control', 'shift'] }])
+
   const overlay = registrations.find(record => record.options.name === 'shell.overlay')
   const actions = overlay.options.inject()
   t.mock.method(ReactStub, 'useLayoutEffect', effect => effect())
-  const shortcut = commands.get('workspace.recentSession')
-  assert.deepEqual(shortcut.defaults, {
-    'desktop:macos': { code: 'Tab', modifiers: ['control'] },
-    'desktop:windows': { code: 'Tab', modifiers: ['control'] },
-  })
-  const page = { modal: null, region: 'editable' }
   const catalog = {
-    a: {}, b: {}, c: {}, parent: {}, blank: { blank: true }, archived: {},
-    side: { origin: 'side', parentId: 'parent' }, child: { origin: 'subagent', parentId: 'parent' },
+    a: { updatedAt: 100 }, b: { updatedAt: 300 }, c: { updatedAt: 200 },
+    parent: { updatedAt: 50 }, blank: { blank: true, updatedAt: 400 }, archived: { updatedAt: 500 },
+    side: { origin: 'side', parentId: 'parent', updatedAt: 600 },
+    child: { origin: 'subagent', parentId: 'parent', updatedAt: 700 },
   }
-  const observe = current => {
+  const observe = (current, panelId = null) => {
+    const ids = Object.keys(catalog)
     const byId = Object.fromEntries(Object.entries(catalog).map(([id, fields]) => [id, {
       id, ...fields, retainedBy: id === current ? { mainView: 1 } : {},
     }]))
     overlay.component({
       ...actions,
-      useSessions: select => select({ byId }),
+      useSessions: select => select({ ids, byId }),
       useWorkspaces: select => select({ archivedSessionIds: ['archived'] }),
-      usePanelInfo: select => select({ activePanelId: null }),
+      usePanelInfo: select => select({ activePanelId: panelId }),
     })
   }
+
+  // Fresh window start: only 'a' visited so far, yet active sessions [b (300), c (200), parent (50)] supplement MRU.
   observe('a')
-  assert.equal(shortcut.resolve(page).status, 'pass')
-  for (const id of ['side', 'child', 'blank', 'archived']) observe(id)
+  assert.equal(emitFixedKey({ code: 'Tab', control: true }, { modal: 'other', region: 'editable' }), false)
+  assert.equal(emitFixedKey({ code: 'Tab', control: true }, { modal: null, region: 'terminal' }), false)
+
+  // Quick tap (< 100ms): switches directly to 'b' without ever opening the popup!
+  assert.equal(emitFixedKey({ code: 'Tab', control: true }), true)
+  assert.equal(actions.recent.getSnapshot()?.visible, false)
+  assert.equal(actions.controls.getSnapshot(), null)
+  t.mock.timers.tick(50)
+  assert.equal(actions.controls.getSnapshot(), null)
+  emitTargetEvent(windowListeners, 'keyup', { key: 'Control', code: 'ControlLeft', ctrlKey: false })
+  assert.deepEqual(opened, ['b'])
+  assert.equal(actions.controls.getSnapshot(), null)
+  t.mock.timers.tick(200)
+  assert.equal(actions.controls.getSnapshot(), null)
+
+  // Explicit visit order stays strictly ahead of fallback timestamps.
   observe('b')
   observe('c')
-  delete catalog.b
-  observe('c')
-  assert.equal(shortcut.resolve({ ...page, modal: 'other' }).status, 'pass')
-  assert.equal(shortcut.resolve({ ...page, region: 'terminal' }).status, 'pass')
-  shortcut.resolve(page).run()
-  assert.deepEqual(opened, ['a'])
+  // Now visits = [c, b, a], fallback = [parent].
+  // Hold Ctrl past 100ms -> popup opens and stays open indefinitely while held.
+  assert.equal(emitFixedKey({ code: 'Tab', control: true }), true)
   assert.equal(actions.controls.getSnapshot(), null)
-  observe('a')
-  shortcut.resolve(page).run()
-  assert.deepEqual(opened, ['a', 'c'])
-  assert.equal(commands.has('workspace.recentSessionReverse'), false)
+  t.mock.timers.tick(REVEAL_DELAY_MS)
+  assert.equal(actions.recent.getSnapshot()?.visible, true)
+  assert.equal(actions.controls.getSnapshot(), 'recent')
+  assert.equal(actions.recent.getSnapshot()?.index, 1) // 'b'
+  t.mock.timers.tick(2000)
+  assert.equal(actions.controls.getSnapshot(), 'recent')
+  assert.deepEqual(opened, ['b'])
+
+  // Multi-hop forward to 'a', then reverse via Ctrl+Shift+Tab back to 'b'; releasing Shift keeps it open!
+  assert.equal(emitFixedKey({ code: 'Tab', control: true }, { modal: 'dsh-global-overlay', region: 'page' }), true)
+  assert.equal(actions.recent.getSnapshot()?.index, 2) // 'a'
+  assert.equal(emitFixedKey({ code: 'Tab', control: true, shift: true }, { modal: 'dsh-global-overlay', region: 'page' }), true)
+  assert.equal(actions.recent.getSnapshot()?.index, 1) // 'b'
+  emitTargetEvent(windowListeners, 'keyup', { key: 'Shift', code: 'ShiftLeft', ctrlKey: true, shiftKey: false })
+  assert.equal(actions.controls.getSnapshot(), 'recent')
+  assert.deepEqual(opened, ['b'])
+  emitTargetEvent(windowListeners, 'keyup', { key: 'Control', code: 'ControlLeft', ctrlKey: false })
+  assert.deepEqual(opened, ['b', 'b'])
+  assert.equal(actions.controls.getSnapshot(), null)
+
+  // Fast multi-hop (2nd Tab at 40ms < 100ms) reveals popup immediately!
+  assert.equal(emitFixedKey({ code: 'Tab', control: true }), true)
+  assert.equal(actions.controls.getSnapshot(), null)
+  t.mock.timers.tick(40)
+  assert.equal(emitFixedKey({ code: 'Tab', control: true }), true)
+  assert.equal(actions.recent.getSnapshot()?.visible, true)
+  assert.equal(actions.controls.getSnapshot(), 'recent')
+  assert.equal(actions.recent.getSnapshot()?.index, 2) // 'a'
+
+  // Switching to Mod+Shift+K cancels recent cleanly so releasing Ctrl does nothing.
+  commands.get('workspace.switcher').resolve({ modal: 'dsh-global-overlay', region: 'page' }).run()
+  assert.equal(actions.controls.getSnapshot(), 'workspaces')
+  assert.equal(actions.recent.getSnapshot(), null)
+  emitTargetEvent(windowListeners, 'keyup', { key: 'Control', code: 'ControlLeft', ctrlKey: false })
+  assert.deepEqual(opened, ['b', 'b'])
+
+  // Pressing Ctrl+Tab while another overlay is open immediately hands off to recent.
+  assert.equal(emitFixedKey({ code: 'Tab', control: true }, { modal: 'dsh-global-overlay', region: 'editable' }), true)
+  assert.equal(actions.controls.getSnapshot(), 'recent')
+  assert.equal(actions.recent.getSnapshot()?.visible, true)
+
+  // Escape and blur both cancel cleanly without opening.
+  emitTargetEvent(windowListeners, 'keydown', { key: 'Escape' })
+  assert.equal(actions.controls.getSnapshot(), null)
+  assert.equal(emitFixedKey({ code: 'Tab', control: true }), true)
+  emitTargetEvent(windowListeners, 'blur')
+  assert.equal(actions.recent.getSnapshot(), null)
+  assert.equal(actions.controls.getSnapshot(), null)
+
+  // From non-conversation page (e.g. New Session / Plugins), Ctrl+Tab targets the most recent session (index 0).
+  observe('c', 'plugins')
+  assert.equal(emitFixedKey({ code: 'Tab', control: true }), true)
+  emitTargetEvent(windowListeners, 'keyup', { key: 'Control', code: 'ControlLeft', ctrlKey: false })
+  assert.deepEqual(opened, ['b', 'b', 'c'])
+
+  // Open failure reveals dialog with failed: true instead of silently dropping.
+  observe('c')
+  ctx.uiWorkspace.openSession = () => { throw new Error('boom') }
+  assert.equal(emitFixedKey({ code: 'Tab', control: true }), true)
+  emitTargetEvent(windowListeners, 'keyup', { key: 'Control', code: 'ControlLeft', ctrlKey: false })
+  assert.equal(actions.recent.getSnapshot()?.failed, true)
+  assert.equal(actions.recent.getSnapshot()?.visible, true)
+  assert.equal(actions.controls.getSnapshot(), 'recent')
+
+  // Unload cleans up every fixed command, listener, and timer.
   for (const { dispose } of effects.reverse()) dispose()
-  assert.equal(commands.has(shortcut.id), false)
+  assert.equal(fixedCommands.size, 0)
+  assert.equal(fixedInputListeners.size, 0)
+  assert.deepEqual(listenerCounts(), before)
+})
+
+test('Ctrl+Tab does not register fixed shortcuts on Web and passes through when no other session exists', () => {
+  const { ctx, effects, fixedCommands, registrations, emitFixedKey } = fakeContext()
+  ctx.shortcuts.runtime = 'web'
+  plugin.apply(ctx)
+  assert.equal(fixedCommands.has('workspace.recentSession'), false)
+  assert.equal(fixedCommands.has('workspace.recentSessionReverse'), false)
+  for (const { dispose } of effects.reverse()) dispose()
+
+  const desktop = fakeContext()
+  plugin.apply(desktop.ctx)
+  const overlay = desktop.registrations.find(record => record.options.name === 'shell.overlay')
+  const actions = overlay.options.inject()
+  actions.recent.observe('only', id => id === 'only', ['only'])
+  assert.equal(desktop.emitFixedKey({ code: 'Tab', control: true }), false)
+  assert.equal(actions.recent.getSnapshot(), null)
+  for (const { dispose } of desktop.effects.reverse()) dispose()
 })
 
 test('row context menu button uses the 0.2.3 size row prop instead of className', async () => {

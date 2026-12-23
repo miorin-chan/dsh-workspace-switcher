@@ -26,7 +26,9 @@ import {
   type BranchRow, type NavigationCatalog, type NavigationRow, type SessionId, type SessionResult,
 } from './navigation-model'
 import type { createRecentSessions } from './recent-sessions'
+import { RecentSessionDialog } from './recent-dialog'
 import { IDLE_SEARCH, PENDING_SEARCH, remoteSearchQuery, startSearch, type BodySearch, type SearchProgress } from './search'
+import { orderByRecency } from './session-order'
 import { SessionQuickActions, type RunSessionAction, type SessionActionAccess } from './session-quick-actions'
 import { sessionStatuses, type SessionStatusSnapshot } from './session-presentation'
 import type { createSwitcherControls, SwitcherMode } from './shortcuts'
@@ -71,13 +73,16 @@ interface OverlayProps extends NavigationActions, PropsRenderFactories,
 export function SwitcherOverlay(props: OverlayProps): ReactNode {
   const { controls, recent, usePanelInfo, useSessions, useWorkspaces } = props
   const catalog = useSessions(state => state.byId)
+  const sessionIds = useSessions(state => state.ids)
   const archived = useWorkspaces(state => state.archivedSessionIds)
   const showConversation = usePanelInfo(state => state.activePanelId === null)
   const current = showConversation ? mainSessionId(catalog) : undefined
   React.useLayoutEffect(() => {
     const archivedIds = new Set(archived)
-    recent.observe(current, id => isListedSession(catalog[id]) && !archivedIds.has(id))
-  }, [recent, current, catalog, archived])
+    const isAvailable = (id: SessionId) => isListedSession(catalog[id]) && !archivedIds.has(id)
+    const fallbackIds = orderByRecency(sessionIds ?? Object.keys(catalog) as SessionId[], catalog)
+    recent.observe(current, isAvailable, fallbackIds)
+  }, [recent, current, catalog, sessionIds, archived])
   return h(React.Fragment, null,
     props.useHeaderButton !== undefined
       ? h(SwitcherBlankHeaderPill, { key: 'blank-header', controls, t: props.t, useHeaderButton: props.useHeaderButton })
@@ -91,6 +96,19 @@ export function SwitcherOverlay(props: OverlayProps): ReactNode {
       key: 'workspaces',
       overlay: controls.dialogs.workspaces,
       children: h(WorkspaceOverlay, { ...props, showConversation }),
+    }),
+    h(OverlayOutlet, {
+      key: 'recent',
+      overlay: controls.dialogs.recent,
+      children: h(RecentSessionDialog, {
+        key: 'recent',
+        recent,
+        t: props.t,
+        workspaceLabel: props.workspaceLabel,
+        useWorkspaces: props.useWorkspaces,
+        useSessions: props.useSessions,
+        useSessionStatus: props.useSessionStatus,
+      }),
     }),
   )
 }

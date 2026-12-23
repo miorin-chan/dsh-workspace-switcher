@@ -9,8 +9,8 @@
 代码随客户端一起打包，切换器独立管理弹窗、快捷键、分组、排序与视图偏好。
 源码构建步骤见[中文说明](../README.zh.md)。
 
-- 会话与工作区弹窗通过 `@miorin/dsh-global-overlay` 注册为两个浮层提供方，
-  并在 `shell.overlay` 中用 `OverlayOutlet` 只渲染当前激活的那一个；同一时刻也只可能有一个受管浮层。
+- 会话、工作区与最近会话切换（`dsh-workspace-switcher:recent`）弹窗通过 `@miorin/dsh-global-overlay` 注册为三个受
+  管浮层，并在 `shell.overlay` 中用 `OverlayOutlet` 只渲染当前激活的那一个；同一时刻也只可能有一个受管浮层。
   弹窗消费 DSH 的工作区与会话快照、实时会话状态、消息内容搜索与导航能力，同时保留内置侧栏使用自身组件与扩展贡献；
   两者共享官方最新祖先工作区树归属算法（含 UNC 共享根与同路径别名）。
 - 所有受管浮层共用 `dsh-global-overlay` 快捷键模态作用域（`OVERLAY_MODAL`），`sidebar` 与它一起列入快捷键允许的模态。
@@ -71,5 +71,11 @@
 
 - 视图菜单使用 DSH Web 共享 `Menu` 与原生图标；浏览模式的行内省略号由 `contextMenu.button` 创建，
   右键与 `Shift+F10` 通过 `useContextMenu` 绑定，行内快捷按钮解析 DSH 已注册的同一菜单动作。
-- 会话状态沿用官方行优先级与共享 `StateDot`；「上一个会话」历史以最大 32 条保存在当前窗口插件实例中；
-  非平铺分组偏好、排序与归档筛选保存在浏览器本地存储。
+- 桌面端最近会话切换通过 `ctx.shortcuts.registerFixed` 注册 `workspace.recentSession`（`Ctrl+Tab`）
+  与 `workspace.recentSessionReverse`（`Ctrl+Shift+Tab`），并经 `observeFixedInput` 消费按键、
+  在 `window` 捕获阶段监听 `Control` `keyup` 提交（`Shift` 抬起且 `ctrlKey` 仍为真时保持打开）。
+  不走可编辑快捷键的 `shortcuts.register`，以避免 Electron 主进程 `before-input-event` 的
+  `preventDefault()` 触发 Chromium `suppress_events_until_keydown_` 吞掉后续松键。
+  首次按键后设置 100 毫秒防闪烁显现阈值（`REVEAL_DELAY_MS`）：阈值内松开 `Ctrl` 直接切换且不挂载浮层；
+  按住超过 100 毫秒、连按第二次 `Tab` / `Shift+Tab`、按方向键或从其他受管浮层切入时立即展开 `RecentSessionDialog`。
+  候选顺序以当前窗口访问记录优先，去重后顺接 `orderByRecency` 排序的其余未归档常规会话，上限 32 条。

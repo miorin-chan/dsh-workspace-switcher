@@ -14,8 +14,11 @@ Search and switch sessions, browse the workspace tree, or choose a folder for a 
   with recent workspaces, session counts, and the total; pick one to choose where the new session starts.
   Session, workspace, and Activity hub dialogs share one slot: opening another dialog's shortcut switches to it,
   so only one dialog is visible at a time.
-- **Ctrl+Tab** jumps between recent sessions in the current window (default on macOS and Windows Desktop;
-  configurable in **Settings → Shortcuts**).
+- **Ctrl+Tab** / **Ctrl+Shift+Tab** (fixed Desktop shortcuts listed in **Settings → Shortcuts**) cycle recent sessions
+  in VS Code MRU style: a quick tap switches back to the previous session without flashing a popup,
+  while holding `Ctrl` (past 100 ms) or tapping `Tab` / `Shift+Tab` again opens a compact MRU picker
+  for multi-hop switching and commits as soon as `Ctrl` is released (`Esc` cancels; click or `Enter` also confirms).
+  Visits in the current window come first, followed by remaining recently active unarchived regular sessions.
 - In the flat list or workspace tree, use **View options** to change grouping, order, or archive filter.
   Choose **Archived only** or **All conversations (show archived)** to see archived sessions.
   With the optional archived session viewer enabled, click an archived session

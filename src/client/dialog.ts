@@ -31,9 +31,10 @@ export function trapTab(event: { key: string; shiftKey: boolean; preventDefault(
 interface SwitcherDialogProps {
   readonly title: string
   readonly subtitle?: string
+  readonly compact?: boolean
   readonly panelRef: Ref<HTMLDivElement>
   readonly busy: boolean
-  readonly search: ReactNode
+  readonly search?: ReactNode
   readonly toolbar?: ReactNode
   readonly body: ReactNode
   readonly status?: ReactNode
@@ -44,7 +45,7 @@ interface SwitcherDialogProps {
 }
 
 export function SwitcherDialog({
-  title, subtitle, panelRef, busy, search, toolbar, body, status, footer, t, onClose, onKeyDown,
+  title, subtitle, compact = false, panelRef, busy, search, toolbar, body, status, footer, t, onClose, onKeyDown,
 }: SwitcherDialogProps): ReactNode {
   const titleId = React.useId()
   React.useEffect(() => {
@@ -54,17 +55,19 @@ export function SwitcherDialog({
     return () => { style.overflow = previous }
   }, [])
 
+  const showSearch = search !== undefined || toolbar !== undefined
+
   return createPortal(h(React.Fragment, null,
     h('style', null, CSS),
     h('div', {
-      className: 'wsp-modal-layer',
+      className: compact ? 'wsp-modal-layer wsp-modal-layer-snappy' : 'wsp-modal-layer',
       onMouseDown: (event: React.MouseEvent<HTMLDivElement>) => {
         if (event.target === event.currentTarget) onClose()
       },
     },
       h('div', {
         ref: panelRef,
-        className: 'wsp-dialog',
+        className: compact ? 'wsp-dialog wsp-dialog-compact' : 'wsp-dialog',
         role: 'dialog',
         'aria-modal': true,
         'aria-labelledby': titleId,
@@ -83,7 +86,9 @@ export function SwitcherDialog({
             'aria-label': t('close'), title: t('close'), onClick: onClose,
           }, h(CloseGlyph, { size: 14 })),
         ),
-        h('div', { className: toolbar ? 'wsp-dialog-search wsp-dialog-search-tools' : 'wsp-dialog-search' }, search, toolbar),
+        showSearch
+          ? h('div', { className: toolbar ? 'wsp-dialog-search wsp-dialog-search-tools' : 'wsp-dialog-search' }, search, toolbar)
+          : null,
         h('div', { className: 'wsp-dialog-body' }, body),
         status,
         h('div', { className: 'wsp-dialog-foot' }, footer),
