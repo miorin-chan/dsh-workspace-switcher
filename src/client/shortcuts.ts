@@ -248,7 +248,7 @@ export function installRecentSessionShortcut(
   dispose.push(controls.subscribe(() => {
     const snap = recent.getSnapshot()
     if (snap === null || controls.dialogs.recent.isOpen()) return
-    if (snap.visible || controls.isAnyOpen()) recent.settle()
+    if (snap.visible || controls.isAnyOpen()) recent.cancel()
   }))
 
   dispose.push(shortcuts.observeFixedInput(input => {
@@ -268,7 +268,7 @@ export function installRecentSessionShortcut(
       if (event.key === 'Escape') {
         event.preventDefault()
         event.stopPropagation()
-        recent.cancel()
+        recent.cancel(true)
       } else if (event.key === 'Enter') {
         const target = event.target instanceof HTMLElement ? event.target : null
         if (snap.visible && target?.closest?.('button:not([role="option"])') != null) return
@@ -285,9 +285,9 @@ export function installRecentSessionShortcut(
       if (recent.getSnapshot() === null) return
       if (isControlRelease(event)) recent.confirm()
     }
-    const onBlur = () => { recent.settle() }
+    const onBlur = () => { recent.cancel() }
     const onVisibilityChange = () => {
-      if (typeof document !== 'undefined' && document.hidden) recent.settle()
+      if (typeof document !== 'undefined' && document.hidden) recent.cancel()
     }
     window.addEventListener('keydown', onKeyDown, true)
     window.addEventListener('keyup', onKeyUp, true)
@@ -305,6 +305,6 @@ export function installRecentSessionShortcut(
     })
   }
 
-  dispose.push(() => { recent.settle() })
+  dispose.push(() => { recent.cancel() })
   return () => { for (const release of dispose.reverse()) release() }
 }

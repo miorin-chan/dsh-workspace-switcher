@@ -41,7 +41,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
+import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type { ContextMenus, MenuActionView } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
@@ -129,10 +129,7 @@ export function apply(ctx: Context): void {
       }
     },
   }
-  const selectPanel = (panelId: MainPanelId | null) => {
-    if (typeof ctx.get === 'function') ctx.get('layout')?.selectPanel(panelId)
-  }
-  const recent = createRecentSessions(actions.openSession, selectPanel)
+  const recent = createRecentSessions(actions.openSession)
   ctx.effect(() => () => recent.dispose(), `${NS}: recent sessions`)
   ctx.effect(() => ctx.slots.inject('shell.overlay', () => ctx.slots.register({
     name: 'shell.overlay', id: NS, locale: NS,

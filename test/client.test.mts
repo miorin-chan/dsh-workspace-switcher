@@ -1069,7 +1069,6 @@ test('Ctrl+Tab switches immediately with 100ms delayed popup, deferred MRU commi
   const before = listenerCounts()
   const { ctx, effects, registrations, commands, fixedCommands, fixedInputListeners, emitFixedKey } = fakeContext()
   const opened = []
-  const selectedPanels = []
   const catalog = {
     a: { updatedAt: 100 }, b: { updatedAt: 300 }, c: { updatedAt: 200 },
     parent: { updatedAt: 50 }, blank: { blank: true, updatedAt: 400 }, archived: { updatedAt: 500 },
@@ -1094,12 +1093,6 @@ test('Ctrl+Tab switches immediately with 100ms delayed popup, deferred MRU commi
       usePanelInfo: select => select({ activePanelId: panelId }),
     })
   }
-  ctx.get = name => name === 'layout' ? {
-    selectPanel: panelId => {
-      selectedPanels.push(panelId)
-      observe(liveSession, panelId)
-    },
-  } : undefined
   ctx.uiWorkspace.openSession = id => {
     opened.push(id)
     observe(id, null)
@@ -1225,21 +1218,9 @@ test('Ctrl+Tab switches immediately with 100ms delayed popup, deferred MRU commi
   assert.deepEqual(opened, ['a', 'parent'])
   assert.equal(actions.recent.getSnapshot(), null)
 
-  // From non-conversation page (e.g. Plugins), Ctrl+Tab targets the most recent session (index 0);
-  // Escape reverts both the underlying session and the Plugins panel.
+  // From non-conversation page (e.g. New Session / Plugins), Ctrl+Tab targets the most recent session (index 0).
   opened.length = 0
-  selectedPanels.length = 0
   observe('c', 'plugins')
-  assert.equal(emitFixedKey({ code: 'Tab', control: true }), true)
-  assert.deepEqual(opened, ['parent'])
-  assert.equal(livePanel, null)
-  emitTargetEvent(windowListeners, 'keydown', { key: 'Escape' })
-  assert.deepEqual(opened, ['parent', 'c'])
-  assert.deepEqual(selectedPanels, ['plugins'])
-  assert.equal(livePanel, 'plugins')
-
-  // Confirming from Plugins stays on the opened session.
-  opened.length = 0
   assert.equal(emitFixedKey({ code: 'Tab', control: true }), true)
   assert.deepEqual(opened, ['parent'])
   emitTargetEvent(windowListeners, 'keyup', { key: 'Control', code: 'ControlLeft', ctrlKey: false })
@@ -1286,9 +1267,7 @@ test('Ctrl+Tab does not register fixed shortcuts on Web, passes through when no 
 
   const desktop = fakeContext()
   const opened = []
-  const panels = []
   desktop.ctx.uiWorkspace.openSession = id => { opened.push(id) }
-  desktop.ctx.get = name => name === 'layout' ? { selectPanel: panel => { panels.push(panel) } } : undefined
   plugin.apply(desktop.ctx)
   const overlay = desktop.registrations.find(record => record.options.name === 'shell.overlay')
   const actions = overlay.options.inject()
@@ -1296,16 +1275,15 @@ test('Ctrl+Tab does not register fixed shortcuts on Web, passes through when no 
   assert.equal(desktop.emitFixedKey({ code: 'Tab', control: true }), false)
   assert.equal(actions.recent.getSnapshot(), null)
 
-  // From a global panel with a single listed session, 1st Ctrl+Tab opens it, 2nd Tab stays consumed, and Escape restores the panel.
-  actions.recent.observe(undefined, id => id === 'only', ['only'], { panelId: 'plugins', mainId: 'only' })
+  // From a non-conversation page with a single listed session, 1st Ctrl+Tab opens it and 2nd Tab stays consumed.
+  actions.recent.observe(undefined, id => id === 'only', ['only'])
   assert.equal(desktop.emitFixedKey({ code: 'Tab', control: true }), true)
   assert.deepEqual(opened, ['only'])
-  actions.recent.observe('only', id => id === 'only', ['only'], { panelId: null, mainId: 'only' })
+  actions.recent.observe('only', id => id === 'only', ['only'])
   assert.equal(desktop.emitFixedKey({ code: 'Tab', control: true }), true)
   assert.equal(actions.recent.getSnapshot()?.visible, true)
   assert.deepEqual(opened, ['only'])
   emitTargetEvent(windowListeners, 'keydown', { key: 'Escape' })
-  assert.deepEqual(panels, ['plugins'])
   assert.equal(actions.recent.getSnapshot(), null)
 
   for (const { dispose } of desktop.effects.reverse()) dispose()
@@ -1342,17 +1320,11 @@ const fakePrimitives = new Proxy({
   StateDot: props => makeEl('span', { 'data-state-dot': props.state }),
 }, { get: (target, prop) => target[prop] ?? (props => makeEl('svg', props)) })
 
-function mountUI({ runLayoutEffects = false, runEffects = false } = {}) {
-  const effectCleanups = []
-  const run = effect => {
-    const cleanup = effect()
-    if (typeof cleanup === 'function') effectCleanups.push(cleanup)
-  }
+function mountUI({ runLayoutEffects = false } = {}) {
   const realReact = {
     ...ReactStub,
     createElement: makeEl,
-    useEffect: runEffects ? run : () => {},
-    useLayoutEffect: runLayoutEffects ? run : () => {},
+    useLayoutEffect: runLayoutEffects ? effect => effect() : () => {},
     useState: init => [typeof init === 'function' ? init() : init, () => {}],
   }
   const uiPlugin = registration.factory(name => (
@@ -1364,16 +1336,7 @@ function mountUI({ runLayoutEffects = false, runEffects = false } = {}) {
   ))
   const { ctx, effects, registrations } = fakeContext()
   uiPlugin.apply(ctx)
-  return {
-    registrations,
-    flushCleanups: () => {
-      for (const cleanup of effectCleanups.splice(0).reverse()) cleanup()
-    },
-    dispose: () => {
-      for (const cleanup of effectCleanups.splice(0).reverse()) cleanup()
-      for (const { dispose } of effects.reverse()) dispose()
-    },
-  }
+  return { registrations, dispose: () => { for (const { dispose } of effects.reverse()) dispose() } }
 }
 
 test('optional collapsed-sidebar header button defaults off, persists, and toggles the Mod+K sessions dialog', () => {
@@ -1496,74 +1459,6 @@ test('recent session dialog omits the bottom keyboard-hint footer while keeping 
     findAll(tree, el => el.type === 'button' && el.props?.['aria-label'] === 'close')[0].props.onClick()
     assert.equal(actions.recent.getSnapshot(), null)
     assert.equal(actions.controls.getSnapshot(), null)
-  } finally {
-    globalThis.document = prevDoc
-    dispose()
-  }
-})
-
-test('recent session dialog reclaims focus from background composer auto-focus while visible', () => {
-  const prevDoc = globalThis.document
-  const focusinBefore = documentListeners.get('focusin')?.size ?? 0
-  let focused = 0
-  const insideButton = {}
-  const outsideComposer = {}
-  const listEl = { focus: () => { focused += 1 } }
-  const panelEl = { contains: el => el === listEl || el === insideButton }
-  const doc = {
-    ...prevDoc,
-    activeElement: outsideComposer,
-    body: { style: { overflow: '' } },
-    getElementById: () => null,
-  }
-  globalThis.document = doc
-  const { registrations, flushCleanups, dispose } = mountUI({ runLayoutEffects: true, runEffects: true })
-  try {
-    const overlay = registrations.find(record => record.options.name === 'shell.overlay')
-    const actions = overlay.options.inject()
-    const sessions = {
-      ids: ['a', 'b'],
-      byId: {
-        a: { id: 'a', title: 'Alpha', updatedAt: 200, retainedBy: { mainView: 1 } },
-        b: { id: 'b', title: 'Beta', updatedAt: 100, retainedBy: {} },
-      },
-    }
-    const workspaces = {
-      items: [{ workspaceId: 'w1', path: '/repo', title: 'Repo', sessionIds: ['a', 'b'] }],
-      archivedSessionIds: [],
-    }
-    const render = () => overlay.component({
-      ...actions,
-      t: key => key,
-      useWorkspaces: select => select(workspaces),
-      useSessions: select => select(sessions),
-      useSessionStatus: select => select(new Map()),
-      usePanelInfo: select => select({ activePanelId: null }),
-    })
-
-    render()
-    assert.equal(actions.recent.step(1, true), true)
-    const tree = render()
-    // Walk once so RecentSessionDialog renders once and attaches both refs to the same effect closure.
-    const nodes = findAll(tree, el => el.props?.role === 'dialog' || el.props?.role === 'listbox')
-    const dialog = nodes.find(el => el.props?.role === 'dialog')
-    const listbox = nodes.find(el => el.props?.role === 'listbox')
-    dialog.props.ref.current = panelEl
-    listbox.props.ref.current = listEl
-    assert.equal(documentListeners.get('focusin')?.size ?? 0, focusinBefore + 1)
-
-    // External focusin (e.g. InputBar auto-focusing composer after live openSession) is reclaimed to listbox.
-    doc.activeElement = outsideComposer
-    emitTargetEvent(documentListeners, 'focusin', {})
-    assert.equal(focused, 1)
-
-    // Focus staying inside the dialog (e.g. Close button) is left alone.
-    doc.activeElement = insideButton
-    emitTargetEvent(documentListeners, 'focusin', {})
-    assert.equal(focused, 1)
-
-    flushCleanups()
-    assert.equal(documentListeners.get('focusin')?.size ?? 0, focusinBefore)
   } finally {
     globalThis.document = prevDoc
     dispose()

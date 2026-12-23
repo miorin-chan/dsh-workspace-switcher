@@ -53,21 +53,9 @@ export function RecentSessionDialog({
   const activePosition = visibleRows.findIndex(row => row.id === activeId)
   const visible = selection !== null && selection.visible
 
-  React.useLayoutEffect(() => {
-    if (visible) listRef.current?.focus({ preventScroll: true })
-  }, [visible])
-
-  // Switching sessions live causes DSH's composer to auto-focus on sessionId changes; keep focus inside the open dialog.
+  // Runs after InputBar's passive effect so live session switches keep focus inside the open dialog.
   React.useEffect(() => {
-    if (!visible || typeof document === 'undefined' || typeof document.addEventListener !== 'function') return
-    const reclaim = () => {
-      const panel = panelRef.current
-      if (panel === null || typeof panel.contains !== 'function' || panel.contains(document.activeElement)) return
-      listRef.current?.focus({ preventScroll: true })
-    }
-    reclaim()
-    document.addEventListener('focusin', reclaim)
-    return () => { document.removeEventListener('focusin', reclaim) }
+    if (visible) listRef.current?.focus({ preventScroll: true })
   }, [visible, activeId])
 
   React.useLayoutEffect(() => {
@@ -91,7 +79,7 @@ export function RecentSessionDialog({
     panelRef,
     busy: false,
     t,
-    onClose: recent.cancel,
+    onClose: () => recent.cancel(true),
     onKeyDown,
     body: h('div', {
       ref: listRef,

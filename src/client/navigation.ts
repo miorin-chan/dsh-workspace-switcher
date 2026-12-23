@@ -5,7 +5,6 @@ import {
 import * as React from 'react'
 import type { ReactNode } from 'react'
 import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
-import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { ContextMenuTarget, ContextMenuTriggerProps } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { PropsLocale, PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type { WorkspaceId, WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
@@ -67,7 +66,7 @@ interface OverlayProps extends NavigationActions, PropsRenderFactories,
   readonly useWorkspaces: SnapshotHook<WorkspaceSnapshot>
   readonly useSessions: SnapshotHook<NavigationCatalog & Partial<Pick<SessionListState, 'projectionsBySession'>>>
   readonly useSessionStatus: SnapshotHook<SessionStatusSnapshot>
-  readonly usePanelInfo: SnapshotHook<{ readonly activePanelId: MainPanelId | null }>
+  readonly usePanelInfo: SnapshotHook<{ readonly activePanelId: string | null }>
   readonly useRemoteAccess: (action: 'workspace/create') => boolean
 }
 
@@ -76,17 +75,14 @@ export function SwitcherOverlay(props: OverlayProps): ReactNode {
   const catalog = useSessions(state => state.byId)
   const sessionIds = useSessions(state => state.ids)
   const archived = useWorkspaces(state => state.archivedSessionIds)
-  const panelId = usePanelInfo(state => state.activePanelId)
-  const showConversation = panelId === null
-  const mainId = mainSessionId(catalog)
-  const current = showConversation ? mainId : undefined
+  const showConversation = usePanelInfo(state => state.activePanelId === null)
+  const current = showConversation ? mainSessionId(catalog) : undefined
   React.useLayoutEffect(() => {
     const archivedIds = new Set(archived)
     const isAvailable = (id: SessionId) => isListedSession(catalog[id]) && !archivedIds.has(id)
-    const isRestorable = (id: SessionId) => catalog[id] !== undefined && !archivedIds.has(id)
     const fallbackIds = orderByRecency(sessionIds ?? Object.keys(catalog) as SessionId[], catalog)
-    recent.observe(current, isAvailable, fallbackIds, { panelId, mainId, isRestorable })
-  }, [recent, current, catalog, sessionIds, archived, panelId, mainId])
+    recent.observe(current, isAvailable, fallbackIds)
+  }, [recent, current, catalog, sessionIds, archived])
   return h(React.Fragment, null,
     props.useHeaderButton !== undefined
       ? h(SwitcherBlankHeaderPill, { key: 'blank-header', controls, t: props.t, useHeaderButton: props.useHeaderButton })
