@@ -16,4 +16,4 @@
 确认无误后加 `--write` 原地更新 `docs/assets/screenshots/`。
 README 与市场截图清单使用全部四张，DSH 详情页只使用浅色主图。
 
-开发约定见 [AGENTS.md](../AGENTS.md) 与 [AGENTS.local.md](../AGENTS.local.md)。
+开发约定见 [AGENTS.md](../AGENTS.md)。
