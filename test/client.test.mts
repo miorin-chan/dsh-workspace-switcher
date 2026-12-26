@@ -2,13 +2,20 @@ import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import { Context } from '@deepseek-ai/cordis'
 import { getOverlayManager } from '@miorin/dsh-global-overlay'
+import {
+  assertEightLocaleParity,
+  createMemoryStorage,
+  createTestContext,
+  loadClientBundle,
+  type TestContext,
+} from '@miorin/dsh-plugin-test-kit'
 import { CSS } from '../src/client/styles.ts'
 
-const pendingEffects = new Set<() => void>()
+const activeContexts = new Set<TestContext>()
 afterEach(() => {
-  for (const stop of [...pendingEffects].reverse()) {
-    pendingEffects.delete(stop)
-    try { stop() } catch { /* Cleanup failures must not hide test results. */ }
+  for (const ctx of [...activeContexts].reverse()) {
+    activeContexts.delete(ctx)
+    try { ctx.disposeSync() } catch { /* Cleanup failures must not hide test results. */ }
   }
 })
 
@@ -29,8 +36,7 @@ test('workspace navigation highlights the cursor independently of selection', ()
   assert.equal((CSS.match(/\.wsp-dialog-compact\s*\{/g) ?? []).length, 2)
 })
 
-/** Capture the module registration the browser module loader would receive. */
-let registration
+/** Minimal global window/document stubs for keyboard listener and animation frame wiring. */
 const windowListeners = new Map()
 const documentListeners = new Map()
 function addTargetListener(map, type, listener) {
@@ -63,15 +69,8 @@ globalThis.window = {
   requestAnimationFrame: callback => callback(),
   addEventListener: (type, listener) => addTargetListener(windowListeners, type, listener),
   removeEventListener: (type, listener) => removeTargetListener(windowListeners, type, listener),
-  __ModuleLoader__: {
-    load(entry) {
-      registration = entry
-    },
-  },
 }
-await import('../client.js')
 
-assert.equal(registration.id, '@miorin/dsh-workspace-switcher')
 const ReactStub = {
   Fragment: Symbol('Fragment'),
   createElement: () => null,
@@ -90,12 +89,15 @@ const JsxStub = {
   jsx: (type, props) => ReactStub.createElement(type, props),
   jsxs: (type, props) => ReactStub.createElement(type, props),
 }
-const plugin = registration.factory(name => (
-  name === 'react' ? ReactStub
-    : name === 'react/jsx-runtime' ? JsxStub
-    : name === 'react-dom' ? { default: ReactDOMStub }
-    : name === '@deepseek-ai/dsh-client-ui-primitives' ? {} : assert.fail(`Unexpected runtime dependency: ${name}`)
-))
+const bundleUrl = new URL('../client.js', import.meta.url)
+const bundle = loadClientBundle(bundleUrl, {
+  expectedId: '@miorin/dsh-workspace-switcher',
+  react: ReactStub,
+  jsxRuntime: JsxStub,
+  primitives: {},
+  modules: { 'react-dom': { default: ReactDOMStub } },
+})
+const plugin = bundle.plugin
 const {
   buildRows, filterRows, shortenPath, relativeTime, toMillis, SHORTLIST, placeWorkspacePopover,
   HEADER_ORDER, HEADER_BUTTON_STORAGE_KEY, createHeaderButtonPreference,
@@ -116,27 +118,12 @@ test('arrow navigation steps from the current row and clamps repeated moves at b
   assert.equal(stepNavigationIndex(0, -1, -1), -1)
 })
 
-/** A minimal host: recorded effects, a locale service, and a slot registry. */
+/** A test-kit Cordis context plus plugin-specific DSH host services (shortcuts, menus, workspaces). */
 function fakeContext() {
-  const effects = []
-  const dictionaries = new Map()
-  const entries = { 'conversation.hero.workspace.directoryFlow': [] }
-  const registrations = []
   const catalogListeners = new Set()
   const commands = new Map()
   const fixedCommands = new Map()
   const fixedInputListeners = new Set()
-  const track = dispose => {
-    let done = false
-    const stop = () => {
-      if (done) return
-      done = true
-      pendingEffects.delete(stop)
-      if (typeof dispose === 'function') dispose()
-    }
-    pendingEffects.add(stop)
-    return stop
-  }
   const register = command => {
     commands.set(command.id, command)
     for (const listener of catalogListeners) listener()
@@ -167,55 +154,24 @@ function fakeContext() {
     for (const listener of [...fixedInputListeners]) listener(input)
     return consumed
   }
-  const ctx = {
-    effect(install, label) {
-      const dispose = install()
-      const stop = track(dispose)
-      effects.push({ label, dispose: stop })
-      return stop
+  const ctx = createTestContext({
+    services: {
+      shortcuts: {
+        runtime: 'desktop', platform: 'macos', registry: { commands }, register,
+        registerFixed, observeFixedInput,
+        catalog: { subscribe: listener => {
+          catalogListeners.add(listener)
+          return () => { catalogListeners.delete(listener) }
+        } },
+      },
+      contextMenus: { active: {} },
+      remote: { $host: { home: '/Users/tester', isLoopback: true } },
+      uiWorkspace: { openSession: () => {}, pickDirectory: async () => null },
+      workspaces: { create: async input => ({ workspaceId: 'ws-created', path: input.path }) },
     },
-    locale: {
-      bind: () => key => key,
-      register(namespace, labels) {
-        dictionaries.set(namespace, labels)
-        return () => {
-          dictionaries.delete(namespace)
-        }
-      },
-    },
-    slots: {
-      entries(key) {
-        return entries[key] ?? []
-      },
-      subscribe() {
-        return () => {}
-      },
-      inject(key, callback) {
-        const dispose = callback()
-        const stop = track(dispose)
-        effects.push({ label: `inject ${key}`, dispose: stop })
-        return stop
-      },
-      register(options, component) {
-        const record = { options, component, disposed: false }
-        registrations.push(record)
-        return () => { record.disposed = true }
-      },
-    },
-    shortcuts: {
-      runtime: 'desktop', platform: 'macos', registry: { commands }, register,
-      registerFixed, observeFixedInput,
-      catalog: { subscribe: listener => {
-        catalogListeners.add(listener)
-        return () => { catalogListeners.delete(listener) }
-      } },
-    },
-    contextMenus: { active: {} },
-    remote: { $host: { home: '/Users/tester', isLoopback: true } },
-    uiWorkspace: { openSession: () => {}, pickDirectory: async () => null },
-    workspaces: { create: async input => ({ workspaceId: 'ws-created', path: input.path }) },
-  }
-  return { ctx, effects, dictionaries, registrations, commands, fixedCommands, fixedInputListeners, emitFixedKey }
+  })
+  activeContexts.add(ctx)
+  return { ctx, commands, fixedCommands, fixedInputListeners, emitFixedKey }
 }
 
 test('centers the narrow shortlist above the New Session workspace button', () => {
@@ -258,36 +214,33 @@ test('declares the services it injects', () => {
 })
 
 test('registers the eight locale dictionaries and releases them on unload', () => {
-  const { ctx, effects, dictionaries } = fakeContext()
+  const { ctx } = fakeContext()
   plugin.apply(ctx)
 
-  assert.ok(dictionaries.has('dsh-workspace-switcher'))
-  const labels = dictionaries.get('dsh-workspace-switcher')
-  assert.deepEqual(
-    Object.keys(labels).sort(),
-    ['de', 'en', 'es', 'fr', 'ja', 'pt', 'ru', 'zh'],
-  )
+  assert.ok(ctx.locale.hasNamespace('dsh-workspace-switcher'))
+  const labels = ctx.locale.getNamespace('dsh-workspace-switcher')
+  assertEightLocaleParity(labels)
   assert.equal(labels.zh['dialog.title'], '选择工作区')
 
-  for (const effect of effects) effect.dispose()
-  assert.equal(dictionaries.has('dsh-workspace-switcher'), false)
+  ctx.disposeSync()
+  assert.equal(ctx.locale.hasNamespace('dsh-workspace-switcher'), false)
+  ctx.assertClean()
 })
 
 test('shadows the shipped hero picker at a lower priority', () => {
-  const { ctx, effects, registrations } = fakeContext()
+  const { ctx } = fakeContext()
   plugin.apply(ctx)
 
-  assert.equal(registrations.length, 4)
-  const hero = registrations.find(record => record.options.name === 'conversation.hero.workspace')
+  assert.equal(ctx.slots.size, 4)
+  const hero = ctx.slots.require('conversation.hero.workspace')
   const { options, component } = hero
-  assert.ok(registrations.some(record => record.options.name === 'shell.overlay'))
-  assert.ok(registrations.some(record => record.options.name === 'conversation.session.header.utilities' && record.options.order === -50))
-  assert.ok(registrations.some(record => record.options.name === 'plugins.bundle.config' && record.options.key === '@miorin/dsh-workspace-switcher'))
+  assert.ok(ctx.slots.has('shell.overlay'))
+  assert.equal(ctx.slots.require('conversation.session.header.utilities').options.order, -50)
+  assert.equal(ctx.slots.require('plugins.bundle.config').options.key, '@miorin/dsh-workspace-switcher')
   assert.equal(options.name, 'conversation.hero.workspace')
   assert.equal(options.priority, -1)
   assert.equal(options.locale, 'dsh-workspace-switcher')
   assert.equal(typeof component, 'function')
-  assert.equal(hero.disposed, false)
 
   const injected = options.inject()
   assert.equal(typeof injected.pickDirectory, 'function')
@@ -296,15 +249,16 @@ test('shadows the shipped hero picker at a lower priority', () => {
   assert.equal(typeof injected.hooks.directoryFlow.getSnapshot, 'function')
   assert.equal(typeof injected.hooks.directoryFlow.subscribe, 'function')
 
-  for (const effect of effects) effect.dispose()
-  assert.ok(registrations.every(record => record.disposed))
+  ctx.disposeSync()
+  assert.equal(ctx.slots.size, 0)
+  ctx.assertClean()
 })
 
 test('marks a remote carrier as unable to add workspaces', () => {
-  const { ctx, registrations } = fakeContext()
+  const { ctx } = fakeContext()
   ctx.remote.$host.isLoopback = false
   plugin.apply(ctx)
-  const injected = registrations.find(record => record.options.name === 'conversation.hero.workspace').options.inject()
+  const injected = ctx.slots.require('conversation.hero.workspace').options.inject()
   assert.equal(injected.localHost, false)
 })
 
@@ -427,7 +381,7 @@ test('keeps the compact shortlist at five rows', () => {
 })
 
 test('routes sidebar search to the switcher and restores the owner on reload and unload', () => {
-  const { ctx, effects, registrations, commands } = fakeContext()
+  const { ctx, commands } = fakeContext()
   let sidebarCalls = 0
   const original = () => ({ status: 'handled', run: () => { sidebarCalls++ } })
   const search = { id: 'session.search', modals: ['sidebar'], resolve: original }
@@ -435,7 +389,7 @@ test('routes sidebar search to the switcher and restores the owner on reload and
   const other = manager.register('test-activity-dialog')
   const unregister = ctx.shortcuts.register(search)
   plugin.apply(ctx)
-  const { controls } = registrations.find(record => record.options.name === 'shell.overlay').options.inject()
+  const { controls } = ctx.slots.require('shell.overlay').options.inject()
   const tree = commands.get('workspace.switcher')
   const page = { modal: null, region: 'editable' }
 
@@ -463,15 +417,16 @@ test('routes sidebar search to the switcher and restores the owner on reload and
   const updated = { id: 'session.search', modals: ['sidebar'], resolve: original }
   ctx.shortcuts.register(updated)
   assert.notEqual(updated.resolve, original)
-  for (const { dispose } of effects.reverse()) dispose()
+  ctx.disposeSync()
   assert.equal(updated.resolve, original)
   assert.deepEqual(updated.modals, ['sidebar'])
   assert.equal(commands.has('workspace.switcher'), false)
   other.dispose()
+  ctx.assertClean()
 })
 
 test('web routes the primary key when delivered and leaves composing or consumed events alone', () => {
-  const { ctx, effects, registrations } = fakeContext()
+  const { ctx } = fakeContext()
   let receive
   ctx.shortcuts.runtime = 'web'
   ctx.shortcuts.observeFixedInput = listener => {
@@ -479,7 +434,7 @@ test('web routes the primary key when delivered and leaves composing or consumed
     return () => { receive = undefined }
   }
   plugin.apply(ctx)
-  const { controls } = registrations.find(record => record.options.name === 'shell.overlay').options.inject()
+  const { controls } = ctx.slots.require('shell.overlay').options.inject()
   let consumed = 0
   const gesture = { code: 'KeyK', meta: true, control: false, alt: false, shift: false, composing: false, repeat: false }
   const input = { type: 'keydown', gesture, context: { modal: null, region: 'editable' }, consume: () => { consumed++ } }
@@ -494,14 +449,15 @@ test('web routes the primary key when delivered and leaves composing or consumed
   receive(input)
   assert.equal(controls.getSnapshot(), null)
   assert.equal(consumed, 3)
-  for (const { dispose } of effects.reverse()) dispose()
+  ctx.disposeSync()
   assert.equal(receive, undefined)
+  ctx.assertClean()
 })
 
 test('the workspace chooser delegates selection to the live New Session owner', () => {
-  const { ctx, registrations } = fakeContext()
+  const { ctx } = fakeContext()
   plugin.apply(ctx)
-  const { controls } = registrations.find(record => record.options.name === 'shell.overlay').options.inject()
+  const { controls } = ctx.slots.require('shell.overlay').options.inject()
   const picked = []
   const unbind = controls.bindHero(() => ({ selectedId: 'old', onPick: id => picked.push(id) }))
   assert.equal(controls.hero().selectedId, 'old')
@@ -584,16 +540,17 @@ test('workspace list keeps all real workspace rows at the root', () => {
 })
 
 test('discarded grouping IDs fall back and the last workspace grouping survives reload', () => {
-  const values = new Map([['dsh-workspace-welcome-switcher.grouping', 'workspace-file-tree']])
-  const storage = () => ({ getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) })
-  const prefs = createGroupingPreferences(storage)
+  const storage = createMemoryStorage({ 'dsh-workspace-welcome-switcher.grouping': 'workspace-file-tree' })
+  const prefs = createGroupingPreferences(() => storage)
   assert.equal(prefs.initial('workspaces'), 'workspace-tree')
   prefs.remember('workspace')
   prefs.remember('flat')
-  const restored = createGroupingPreferences(storage)
+  const restored = createGroupingPreferences(() => storage)
   assert.equal(restored.initial('sessions'), 'flat')
   assert.equal(restored.initial('workspaces'), 'workspace')
-  const volatile = createGroupingPreferences(() => { throw Error('restricted storage') })
+  const restricted = createMemoryStorage()
+  restricted.setBlocked(true)
+  const volatile = createGroupingPreferences(() => restricted)
   volatile.remember('workspace')
   assert.equal(volatile.initial('workspaces'), 'workspace')
 })
@@ -613,7 +570,7 @@ test('merges metadata and content hits without duplicate or non-openable rows', 
 
 test('the dialog maps saved filters and follows the optional title service across searches', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
-  const { ctx, registrations } = fakeContext()
+  const { ctx } = fakeContext()
   const root = new Context()
   const query = 'Retired draft name'
   const bodyHit = { sessionId: 'loose', snippet: 'Body match' }
@@ -630,7 +587,7 @@ test('the dialog maps saved filters and follows the optional title service acros
   })
   try {
     await consumer
-    const { searchBody, searchHistory } = registrations.find(record => record.options.name === 'shell.overlay').options.inject()
+    const { searchBody, searchHistory } = ctx.slots.require('shell.overlay').options.inject()
     const search = async filter => {
       const updates = []
       const stop = startSearch(query, filter, searchBody, searchHistory, progress => updates.push(progress))
@@ -878,7 +835,7 @@ test('archive filter controls paths, metadata search and message matches', () =>
 })
 
 test('flat and tree choices follow the live archive viewer without restarting the switcher', async t => {
-  const { ctx, registrations } = fakeContext()
+  const { ctx } = fakeContext()
   const root = new Context()
   t.after(() => root.fiber.dispose())
   const opened = []
@@ -887,7 +844,7 @@ test('flat and tree choices follow the live archive viewer without restarting th
     ctx.get = seat.get.bind(seat)
     plugin.apply(ctx)
   })
-  const actions = registrations.find(entry => entry.options.name === 'shell.overlay').options.inject()
+  const actions = ctx.slots.require('shell.overlay').options.inject()
   const { controls } = actions
   const frames = t.mock.method(window, 'requestAnimationFrame')
   const view = { orderBy: 'updated', archiveFilter: 'only-archived', orders: {} }
@@ -927,11 +884,11 @@ test('flat and tree choices follow the live archive viewer without restarting th
 })
 
 test('a declined, incompatible or failing viewer leaves the row highlighted without navigating', () => {
-  const { ctx, registrations } = fakeContext()
+  const { ctx } = fakeContext()
   const opened = []
   ctx.uiWorkspace.openSession = id => opened.push(id)
   plugin.apply(ctx)
-  const actions = registrations.find(entry => entry.options.name === 'shell.overlay').options.inject()
+  const actions = ctx.slots.require('shell.overlay').options.inject()
   actions.controls.toggle('sessions')
   const row = { key: 'session:old', session: { id: 'old', archived: true } }
   for (const viewer of [
@@ -948,13 +905,13 @@ test('a declined, incompatible or failing viewer leaves the row highlighted with
 })
 
 test('a regular session uses native navigation and focus restoration without looking up the viewer', t => {
-  const { ctx, registrations } = fakeContext()
+  const { ctx } = fakeContext()
   const opened = []
   const frames = t.mock.method(window, 'requestAnimationFrame')
   ctx.get = t.mock.fn(() => ({ open: () => true }))
   ctx.uiWorkspace.openSession = id => opened.push(id)
   plugin.apply(ctx)
-  const actions = registrations.find(entry => entry.options.name === 'shell.overlay').options.inject()
+  const actions = ctx.slots.require('shell.overlay').options.inject()
   actions.controls.toggle('sessions')
   chooseSession({ key: 'session:code', session: { id: 'code', archived: false } }, actions, assert.fail)
   assert.deepEqual(opened, ['code'])
@@ -1034,7 +991,7 @@ test('session attention status precedes own activity and reports running subagen
 
 
 test('quick actions use the exact live official action and dispose the occurrence', () => {
-  const { ctx, registrations } = fakeContext()
+  const { ctx } = fakeContext()
   const target = { kind: 'session', value: { sessionId: 'row', displayTitle: 'Row title' } }
   const selected = []
   let disposed = 0
@@ -1048,7 +1005,7 @@ test('quick actions use the exact live official action and dispose the occurrenc
     }
   }
   plugin.apply(ctx)
-  const overlay = registrations.find(entry => entry.options.name === 'shell.overlay')
+  const overlay = ctx.slots.require('shell.overlay')
   const { runSessionAction } = overlay.options.inject()
   runSessionAction(target, 'session.archive/archive', 'workspace.archive')
   entries.push({ id: 'session.archive/archive', icon: { key: 'workspace.unarchive' } })
@@ -1070,7 +1027,7 @@ test('Ctrl+Tab uses fixed Desktop shortcuts, 80ms anti-flicker reveal, multi-hop
     documentListeners.get('visibilitychange')?.size ?? 0,
   ]
   const before = listenerCounts()
-  const { ctx, effects, registrations, commands, fixedCommands, fixedInputListeners, emitFixedKey } = fakeContext()
+  const { ctx, commands, fixedCommands, fixedInputListeners, emitFixedKey } = fakeContext()
   const opened = []
   const frames = t.mock.method(window, 'requestAnimationFrame')
   ctx.uiWorkspace.openSession = id => { opened.push(id) }
@@ -1083,7 +1040,7 @@ test('Ctrl+Tab uses fixed Desktop shortcuts, 80ms anti-flicker reveal, multi-hop
   assert.deepEqual(fixedCommands.get('workspace.recentSession')?.bindings, [{ code: 'Tab', modifiers: ['control'] }])
   assert.deepEqual(fixedCommands.get('workspace.recentSessionReverse')?.bindings, [{ code: 'Tab', modifiers: ['control', 'shift'] }])
 
-  const overlay = registrations.find(record => record.options.name === 'shell.overlay')
+  const overlay = ctx.slots.require('shell.overlay')
   const actions = overlay.options.inject()
   t.mock.method(ReactStub, 'useLayoutEffect', effect => effect())
   const catalog = {
@@ -1218,28 +1175,31 @@ test('Ctrl+Tab uses fixed Desktop shortcuts, 80ms anti-flicker reveal, multi-hop
   assert.equal(actions.controls.getSnapshot(), 'recent')
 
   // Unload cleans up every fixed command, listener, and timer.
-  for (const { dispose } of effects.reverse()) dispose()
+  ctx.disposeSync()
   assert.equal(fixedCommands.size, 0)
   assert.equal(fixedInputListeners.size, 0)
   assert.deepEqual(listenerCounts(), before)
+  ctx.assertClean()
 })
 
 test('Ctrl+Tab does not register fixed shortcuts on Web and passes through when no other session exists', () => {
-  const { ctx, effects, fixedCommands, registrations, emitFixedKey } = fakeContext()
+  const { ctx, fixedCommands } = fakeContext()
   ctx.shortcuts.runtime = 'web'
   plugin.apply(ctx)
   assert.equal(fixedCommands.has('workspace.recentSession'), false)
   assert.equal(fixedCommands.has('workspace.recentSessionReverse'), false)
-  for (const { dispose } of effects.reverse()) dispose()
+  ctx.disposeSync()
+  ctx.assertClean()
 
   const desktop = fakeContext()
   plugin.apply(desktop.ctx)
-  const overlay = desktop.registrations.find(record => record.options.name === 'shell.overlay')
+  const overlay = desktop.ctx.slots.require('shell.overlay')
   const actions = overlay.options.inject()
   actions.recent.observe('only', id => id === 'only', ['only'])
   assert.equal(desktop.emitFixedKey({ code: 'Tab', control: true }), false)
   assert.equal(actions.recent.getSnapshot(), null)
-  for (const { dispose } of desktop.effects.reverse()) dispose()
+  desktop.ctx.disposeSync()
+  desktop.ctx.assertClean()
 })
 
 test('row context menu button uses the 0.2.3 size row prop instead of className', async () => {
@@ -1280,53 +1240,48 @@ function mountUI({ runLayoutEffects = false } = {}) {
     useLayoutEffect: runLayoutEffects ? effect => effect() : () => {},
     useState: init => [typeof init === 'function' ? init() : init, () => {}],
   }
-  const uiPlugin = registration.factory(name => (
-    name === 'react' ? realReact
-      : name === 'react/jsx-runtime' ? { Fragment: realReact.Fragment, jsx: makeEl, jsxs: makeEl }
-      : name === 'react-dom' ? { default: ReactDOMStub }
-      : name === '@deepseek-ai/dsh-client-ui-primitives' ? fakePrimitives
-      : assert.fail(`Unexpected runtime dependency: ${name}`)
-  ))
-  const { ctx, effects, registrations } = fakeContext()
-  uiPlugin.apply(ctx)
-  return { registrations, dispose: () => { for (const { dispose } of effects.reverse()) dispose() } }
+  const uiBundle = loadClientBundle(bundleUrl, {
+    expectedId: '@miorin/dsh-workspace-switcher',
+    react: realReact,
+    jsxRuntime: { Fragment: realReact.Fragment, jsx: makeEl, jsxs: makeEl },
+    primitives: fakePrimitives,
+    modules: { 'react-dom': { default: ReactDOMStub } },
+  })
+  const { ctx } = fakeContext()
+  uiBundle.plugin.apply(ctx)
+  return { slots: ctx.slots, dispose: () => { ctx.disposeSync(); ctx.assertClean() } }
 }
 
 test('optional collapsed-sidebar header button defaults off, persists, and toggles the Mod+K sessions dialog', () => {
   assert.equal(HEADER_ORDER, -50)
-  const backing = new Map()
-  const storage = {
-    getItem: key => backing.get(key) ?? null,
-    setItem: (key, value) => { backing.set(key, value) },
-  }
-  const pref = createHeaderButtonPreference(storage)
+  const backing = createMemoryStorage()
+  const pref = createHeaderButtonPreference(backing)
   assert.equal(pref.getSnapshot(), false)
 
   let notifications = 0
   const unsub = pref.subscribe(() => { notifications += 1 })
   assert.equal(pref.setEnabled(true), true)
   assert.equal(pref.getSnapshot(), true)
-  assert.equal(backing.get(HEADER_BUTTON_STORAGE_KEY), 'true')
+  assert.equal(backing.getItem(HEADER_BUTTON_STORAGE_KEY), 'true')
   assert.equal(notifications, 1)
 
-  backing.set(HEADER_BUTTON_STORAGE_KEY, 'false')
+  backing.setItem(HEADER_BUTTON_STORAGE_KEY, 'false')
   pref.sync()
   assert.equal(pref.getSnapshot(), false)
   assert.equal(notifications, 2)
   unsub()
 
-  const broken = createHeaderButtonPreference({
-    getItem: () => { throw new Error('denied') },
-    setItem: () => { throw new Error('denied') },
-  })
+  const blocked = createMemoryStorage()
+  blocked.setBlocked(true)
+  const broken = createHeaderButtonPreference(blocked)
   assert.equal(broken.getSnapshot(), false)
   assert.equal(broken.setEnabled(true), false)
   assert.equal(broken.getSnapshot(), true)
 
-  const { registrations, dispose } = mountUI()
+  const { slots, dispose } = mountUI()
   try {
-    const configReg = registrations.find(r => r.options.name === 'plugins.bundle.config')
-    const headerReg = registrations.find(r => r.options.name === 'conversation.session.header.utilities')
+    const configReg = slots.require('plugins.bundle.config')
+    const headerReg = slots.require('conversation.session.header.utilities')
     assert.ok(configReg && headerReg)
 
     // Summary view renders nothing; page view renders the Switch toggle (default off).
@@ -1371,9 +1326,9 @@ test('optional collapsed-sidebar header button defaults off, persists, and toggl
 test('recent session dialog omits the bottom keyboard-hint footer while keeping rows and close controls', () => {
   const prevDoc = globalThis.document
   globalThis.document = { ...prevDoc, body: { style: { overflow: '' } }, getElementById: () => null }
-  const { registrations, dispose } = mountUI({ runLayoutEffects: true })
+  const { slots, dispose } = mountUI({ runLayoutEffects: true })
   try {
-    const overlay = registrations.find(record => record.options.name === 'shell.overlay')
+    const overlay = slots.require('shell.overlay')
     const actions = overlay.options.inject()
     const sessions = {
       ids: ['a', 'b'],
