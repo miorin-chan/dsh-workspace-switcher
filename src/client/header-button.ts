@@ -8,6 +8,11 @@ import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import { Switch, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { KnobRow, KnobsPanel } from '@miorin/dsh-plugin-knobs-ui'
+import {
+  createPreferenceField,
+  type PreferenceCodec,
+  type PreferenceStorageLike,
+} from '@miorin/dsh-client-preferences/storage'
 import { useBlankHeaderAnchor, useSidebarCollapsed } from '@miorin/dsh-sidebar-anchors'
 import * as React from 'react'
 import type { ReactNode } from 'react'
@@ -22,10 +27,7 @@ const h = React.createElement
 export const HEADER_ORDER = -50
 export const HEADER_BUTTON_STORAGE_KEY = 'dsh.workspace-switcher.header-button.v1'
 
-export interface HeaderButtonStorage {
-  getItem(key: string): string | null
-  setItem(key: string, value: string): void
-}
+export type HeaderButtonStorage = PreferenceStorageLike
 
 export interface HeaderButtonPreference {
   getSnapshot(): boolean
@@ -34,45 +36,29 @@ export interface HeaderButtonPreference {
   sync(): void
 }
 
+const HEADER_BUTTON_CODEC: PreferenceCodec<boolean> = {
+  parse: raw => raw === 'true',
+  format: value => (value ? 'true' : 'false'),
+  validate: value => typeof value === 'boolean',
+  equals: Object.is,
+}
+
 export function createHeaderButtonPreference(storage: HeaderButtonStorage | undefined): HeaderButtonPreference {
-  const read = (): boolean => {
-    try {
-      return storage?.getItem(HEADER_BUTTON_STORAGE_KEY) === 'true'
-    } catch {
-      return false
-    }
-  }
-  let current = read()
-  const listeners = new Set<() => void>()
-  const emit = () => { for (const listener of listeners) listener() }
+  const field = createPreferenceField<boolean>({
+    key: HEADER_BUTTON_STORAGE_KEY,
+    codec: HEADER_BUTTON_CODEC,
+    storage: storage ?? null,
+    onWriteFailure: 'temporary',
+    listenStorage: false,
+  })
 
   return {
-    getSnapshot: () => current,
-    subscribe(listener) {
-      listeners.add(listener)
-      return () => { listeners.delete(listener) }
-    },
+    getSnapshot: field.getSnapshot,
+    subscribe: field.subscribe,
     setEnabled(next: boolean): boolean {
-      const normalized = Boolean(next)
-      let persisted = true
-      try {
-        storage?.setItem(HEADER_BUTTON_STORAGE_KEY, normalized ? 'true' : 'false')
-      } catch {
-        persisted = false
-      }
-      if (normalized !== current) {
-        current = normalized
-        emit()
-      }
-      return persisted
+      return field.set(Boolean(next))
     },
-    sync() {
-      const next = read()
-      if (next !== current) {
-        current = next
-        emit()
-      }
-    },
+    sync: field.sync,
   }
 }
 

@@ -1,3 +1,4 @@
+import { createJsonPreferencesStore, type PreferenceStorageLike } from '@miorin/dsh-client-preferences/storage'
 import type { SessionId } from './navigation-model'
 
 export type OrderBy = 'updated' | 'manual'
@@ -14,6 +15,12 @@ interface ViewPreferences {
   readonly orders: SessionOrders
 }
 
+const DEFAULT_VIEW_PREFERENCES: ViewPreferences = {
+  orderBy: 'updated',
+  archiveFilter: 'hide-archived',
+  orders: {},
+}
+
 export function isOrderBy(value: unknown): value is OrderBy {
   return value === 'updated' || value === 'manual'
 }
@@ -22,31 +29,32 @@ export function isArchiveFilter(value: unknown): value is ArchiveFilter {
   return value === 'hide-archived' || value === 'show-archived' || value === 'only-archived'
 }
 
-export function createViewPreferences(storage: () => Pick<Storage, 'getItem' | 'setItem'> = () => localStorage) {
-  let value: ViewPreferences = { orderBy: 'updated', archiveFilter: 'hide-archived', orders: {} }
-  try {
-    const saved: unknown = JSON.parse(storage().getItem(key) ?? 'null')
-    if (saved !== null && typeof saved === 'object') {
-      const { orderBy, archiveFilter, orders } = saved as Partial<Record<keyof ViewPreferences, unknown>>
-      const validOrders: SessionOrders = orders !== null && typeof orders === 'object' && !Array.isArray(orders)
-        ? Object.fromEntries(Object.entries(orders).filter((entry): entry is [string, string[]] =>
-          Array.isArray(entry[1]) && entry[1].every(id => typeof id === 'string'))) : {}
-      value = {
-        orderBy: isOrderBy(orderBy) ? orderBy : value.orderBy,
-        archiveFilter: isArchiveFilter(archiveFilter) ? archiveFilter : value.archiveFilter,
-        orders: validOrders,
-      }
-    }
-  } catch (error) {
-    // Start with defaults when storage is unavailable or damaged.
-  }
+function normalizeViewPreferences(raw: unknown): ViewPreferences {
+  if (raw === null || typeof raw !== 'object') return DEFAULT_VIEW_PREFERENCES
+  const { orderBy, archiveFilter, orders } = raw as Partial<Record<keyof ViewPreferences, unknown>>
+  const validOrders: SessionOrders = orders !== null && typeof orders === 'object' && !Array.isArray(orders)
+    ? Object.fromEntries(Object.entries(orders).filter((entry): entry is [string, string[]] =>
+      Array.isArray(entry[1]) && entry[1].every(id => typeof id === 'string')))
+    : {}
   return {
-    get: () => value,
+    orderBy: isOrderBy(orderBy) ? orderBy : DEFAULT_VIEW_PREFERENCES.orderBy,
+    archiveFilter: isArchiveFilter(archiveFilter) ? archiveFilter : DEFAULT_VIEW_PREFERENCES.archiveFilter,
+    orders: validOrders,
+  }
+}
+
+export function createViewPreferences(storage: () => PreferenceStorageLike = () => localStorage) {
+  const store = createJsonPreferencesStore<ViewPreferences>({
+    key,
+    normalize: normalizeViewPreferences,
+    storage,
+    onWriteFailure: 'temporary',
+    listenStorage: false,
+  })
+  return {
+    get: store.getSnapshot,
     set(next: ViewPreferences) {
-      value = next
-      try { storage().setItem(key, JSON.stringify(next)) } catch (error) {
-        // Keep the current page's preferences if storage is unavailable.
-      }
+      store.set(next)
     },
   }
 }

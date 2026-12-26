@@ -45,6 +45,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type { ContextMenus, MenuActionView } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import { resolveLocalStorage, watchStorageKeys } from '@miorin/dsh-client-preferences/storage'
 import { requestArchive } from '@miorin/dsh-session-list/archive'
 import { createHistorySearch } from '@miorin/dsh-session-list/search'
 import { getOverlayManager } from '@miorin/dsh-global-overlay'
@@ -74,14 +75,6 @@ const PACKAGE_NAME = '@miorin/dsh-workspace-switcher'
 const CONFIG_SLOT = 'plugins.bundle.config'
 const HEADER_UTILITIES_SLOT = 'conversation.session.header.utilities'
 
-function readableStorage(): Storage | undefined {
-  try {
-    return window.localStorage
-  } catch {
-    return undefined
-  }
-}
-
 /** Services this module needs before `apply` runs. */
 export const inject = ['slots', 'locale', 'uiWorkspace', 'workspaces', 'remote', 'sessions', 'shortcuts', 'contextMenus']
 
@@ -94,17 +87,11 @@ export function apply(ctx: Context): void {
 
   const controls = createSwitcherControls(getOverlayManager())
   ctx.effect(() => () => controls.dispose(), `${NS}: dialogs`)
-  const headerButton = createHeaderButtonPreference(readableStorage())
-  ctx.effect(() => {
-    const onStorage = (event: StorageEvent) => {
-      if (event.key === HEADER_BUTTON_STORAGE_KEY || event.key === null) headerButton.sync()
-    }
-    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-      window.addEventListener('storage', onStorage)
-      return () => { window.removeEventListener('storage', onStorage) }
-    }
-    return () => {}
-  }, `${NS}: header button storage sync`)
+  const headerButton = createHeaderButtonPreference(resolveLocalStorage())
+  ctx.effect(
+    () => watchStorageKeys([HEADER_BUTTON_STORAGE_KEY], () => headerButton.sync()),
+    `${NS}: header button storage sync`,
+  )
   const groupingPreferences = createGroupingPreferences()
   const injected = heroInjection(ctx)
   const contextMenus: ContextMenus = ctx.contextMenus
