@@ -32,7 +32,7 @@ import { orderByRecency } from './session-order'
 import { SessionQuickActions, type RunSessionAction, type SessionActionAccess } from './session-quick-actions'
 import { sessionStatuses, type SessionStatusSnapshot } from './session-presentation'
 import type { createSwitcherControls, SwitcherMode } from './shortcuts'
-import { useTitleMarquee } from './title-marquee'
+import { useTitleMarquee } from '@miorin/dsh-client-micro-ui/title-marquee'
 import type { SessionCatalog, SnapshotHook } from './view'
 import { FLAT_ORDER, createViewPreferences, isArchiveFilter, isOrderBy, moveSession, type ArchiveFilter } from './view-preferences'
 
