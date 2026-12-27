@@ -6,7 +6,7 @@ import {
 } from '@miorin/dsh-session-list/search'
 import type { ArchiveFilter } from './view-preferences'
 
-export type BodySearch = Context['sessions']['search']
+export type BodySearch = Context['sessions']['searchStream']
 
 export interface SearchProgress {
   readonly hits: SearchPage['items']
@@ -37,11 +37,7 @@ export function startSearch(
   const controller = new AbortController()
   const debounce = setTimeout(() => {
     let lanes = INITIAL_SEARCH_LANES
-    runSearchLanes(query, SEARCH_FILTER[archiveFilter], controller.signal, async (text, signal) => {
-      const result = await searchBody(text, signal)
-      if (!result.ok) throw result.error
-      return result.value
-    }, searchHistory, patch => {
+    runSearchLanes(query, SEARCH_FILTER[archiveFilter], controller.signal, searchBody, searchHistory, patch => {
       lanes = updateSearchLanes(lanes, patch)
       if (lanes.body.status === 'pending' && lanes.history.status === 'pending') return
       const { items: hits, hasMore } = mergeSearchPages(lanes)

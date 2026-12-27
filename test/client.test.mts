@@ -577,9 +577,10 @@ test('the dialog maps saved filters and follows the optional title service acros
   const withHistory = historyReady([{ sessionId: 'code', snippet: 'Former title: Retired draft name' }], true)
   const nativeCalls = []
   const historyFilters = []
-  ctx.sessions = { async search(text, signal) {
-    nativeCalls.push([text, signal.aborted])
-    return bodyReady([bodyHit, { ...bodyHit, snippet: 'Later duplicate' }])
+  ctx.sessions = { async *searchStream(request, signal) {
+    nativeCalls.push([request, signal.aborted])
+    yield { type: 'matches', items: [bodyHit, { ...bodyHit, snippet: 'Later duplicate' }] }
+    yield { type: 'done', available: true, complete: true, hasMore: false }
   } }
   const consumer = root.plugin(seat => {
     ctx.get = seat.get.bind(seat)
@@ -610,7 +611,10 @@ test('the dialog maps saved filters and follows the optional title service acros
     })
     for (const archiveFilter of ['show-archived', 'hide-archived', 'only-archived']) {
       const { hits, ...feedback } = await search(archiveFilter)
-      assert.deepEqual(hits.toSorted((a, b) => a.sessionId.localeCompare(b.sessionId)), [...withHistory.items, bodyHit])
+      assert.deepEqual(
+        hits.toSorted((a, b) => a.sessionId.localeCompare(b.sessionId)),
+        [...withHistory.items.map(hit => ({ ...hit, field: 'prompt', highlights: [] })), bodyHit],
+      )
       assert.deepEqual(feedback, { hasMore: true, pending: false, timedOut: false })
     }
     assert.deepEqual(historyFilters, ['all', 'unarchived', 'archived'])
@@ -620,7 +624,14 @@ test('the dialog maps saved filters and follows the optional title service acros
     await root.plugin(seat => { seat.provide('sessionTitleHistorySearch', { search: legacy }) })
     assert.deepEqual(await search('show-archived'), bodyOnly)
     assert.equal(legacy.mock.callCount(), 0)
-    assert.deepEqual(nativeCalls, Array(6).fill([query, false]))
+    assert.deepEqual(nativeCalls, [
+      [{ query, archived: 'exclude' }, false],
+      [{ query, archived: 'include' }, false],
+      [{ query, archived: 'exclude' }, false],
+      [{ query, archived: 'only' }, false],
+      [{ query, archived: 'only' }, false],
+      [{ query, archived: 'include' }, false],
+    ])
     assert.throws(() => searchHistory(query, AbortSignal.abort(), 'unarchived'), { name: 'AbortError' })
   } finally {
     await root.fiber.dispose()
@@ -632,7 +643,7 @@ function deferred() {
 }
 
 function bodyReady(items, hasMore = false) {
-  return { ok: true, value: { items, hasMore } }
+  return { available: true, complete: true, items, hasMore }
 }
 
 function historyReady(items, hasMore = false) {
@@ -640,7 +651,7 @@ function historyReady(items, hasMore = false) {
 }
 
 async function flushSearch() {
-  await new Promise(resolve => setImmediate(resolve))
+  for (let i = 0; i < 4; i++) await new Promise(resolve => setImmediate(resolve))
 }
 
 function controlledSearch(t, query = 'Retired draft name', archiveFilter = 'hide-archived') {
@@ -648,9 +659,12 @@ function controlledSearch(t, query = 'Retired draft name', archiveFilter = 'hide
   const history = deferred()
   const updates = []
   const calls = []
-  const stop = startSearch(query, archiveFilter, (...args) => {
-    calls.push(['body', ...args])
-    return body.promise
+  const stop = startSearch(query, archiveFilter, async function* (request, signal) {
+    calls.push(['body', request, signal])
+    const res = await body.promise
+    if (signal.aborted) return
+    if (res.items?.length) yield { type: 'matches', items: res.items }
+    yield { type: 'done', available: res.available ?? true, complete: res.complete ?? true, hasMore: res.hasMore ?? false }
   }, (...args) => {
     calls.push(['history', ...args])
     return history.promise
@@ -668,6 +682,7 @@ for (const first of ['body', 'history']) {
     const oldTitle = 'Former title: Retired draft name'
     const archivedTitle = 'Former title: Retired draft name (alternate)'
     const historyHits = [{ sessionId: 'code', snippet: oldTitle }, { sessionId: 'archived', snippet: archivedTitle }]
+    const projectedHistoryHits = historyHits.map(hit => ({ ...hit, field: 'prompt', highlights: [] }))
     const finishBody = () => body.resolve(bodyReady(bodyHits))
     const finishHistory = () => history.resolve(historyReady(historyHits, true))
     const finish = { body: finishBody, history: finishHistory }
@@ -676,23 +691,24 @@ for (const first of ['body', 'history']) {
     t.mock.timers.tick(249)
     assert.deepEqual(calls, [])
     t.mock.timers.tick(1)
-    assert.deepEqual(calls.map(([lane, text, signal, filter]) => [lane, text, signal.aborted, filter]), [
-      ['body', query, false, undefined], ['history', query, false, 'unarchived'],
+    assert.deepEqual(calls.map(([lane, reqOrText, signal, filter]) => [lane, reqOrText, signal.aborted, filter]), [
+      ['body', { query, archived: 'exclude' }, false, undefined], ['history', query, false, 'unarchived'],
     ])
     finish[first]()
     await flushSearch()
-    assert.deepEqual(updates, [{
-      hits: first === 'body' ? bodyHits : historyHits, hasMore: first === 'history', pending: true, timedOut: false,
-    }])
-    assert.deepEqual(searchSessions(sessions, query, updates[0].hits).map(row => row.id),
+    const afterFirst = updates.at(-1)
+    assert.deepEqual(afterFirst, {
+      hits: first === 'body' ? bodyHits : projectedHistoryHits, hasMore: first === 'history', pending: true, timedOut: false,
+    })
+    assert.deepEqual(searchSessions(sessions, query, afterFirst.hits).map(row => row.id),
       first === 'body' ? ['loose', 'code'] : ['code'])
-    const firstTree = flattenTree(filterTree(roots, query, 'Ungrouped', updates[0].hits), new Map(), new Set(), true, 'Ungrouped')
+    const firstTree = flattenTree(filterTree(roots, query, 'Ungrouped', afterFirst.hits), new Map(), new Set(), true, 'Ungrouped')
     assert.ok(firstTree.some(row => row.key === 'session:code'))
     assert.equal(firstTree.some(row => row.key === 'session:loose'), first === 'body')
 
     finish[first === 'body' ? 'history' : 'body']()
     await flushSearch()
-    const merged = updates[1]
+    const merged = updates.at(-1)
     const snippets = { code: `${oldTitle} · Body excerpt`, loose: 'Body only' }
     assert.deepEqual({ ...merged, hits: undefined }, { hits: undefined, hasMore: true, pending: false, timedOut: false })
     const results = searchSessions(sessions, query, merged.hits)
@@ -725,6 +741,7 @@ for (const historyFirst of ['pending', 'empty', 'ready', 'unavailable']) {
     t.mock.timers.enable({ apis: ['setTimeout'] })
     const { body, history, calls, updates } = controlledSearch(t)
     const hits = [{ sessionId: 'code', snippet: 'Former title: Retired draft name' }]
+    const projectedHits = hits.map(hit => ({ ...hit, field: 'prompt', highlights: [] }))
     t.mock.timers.tick(250)
     if (historyFirst === 'ready') history.resolve(historyReady(hits, true))
     if (historyFirst === 'empty') history.resolve(historyReady([]))
@@ -737,12 +754,12 @@ for (const historyFirst of ['pending', 'empty', 'ready', 'unavailable']) {
     assert.equal(calls[1][2].aborted, false)
     const showingHits = historyFirst === 'ready'
     assert.deepEqual(updates.at(-1), {
-      hits: showingHits ? hits : [], hasMore: showingHits, pending: historyFirst === 'pending', timedOut: true,
+      hits: showingHits ? projectedHits : [], hasMore: showingHits, pending: historyFirst === 'pending', timedOut: true,
     })
     if (historyFirst === 'pending') {
       history.resolve(historyReady(hits, true))
       await flushSearch()
-      assert.deepEqual(updates.at(-1), { hits, hasMore: true, pending: false, timedOut: true })
+      assert.deepEqual(updates.at(-1), { hits: projectedHits, hasMore: true, pending: false, timedOut: true })
     }
     const count = updates.length
     body.resolve(bodyReady([{ sessionId: 'loose', snippet: 'late body' }]))
@@ -758,13 +775,14 @@ test('an explicit history timeout does not remove native results or prolong thei
   t.mock.timers.tick(250)
   body.resolve(bodyReady(hits))
   await flushSearch()
-  assert.deepEqual(updates, [{ hits, hasMore: false, pending: true, timedOut: false }])
+  assert.deepEqual(updates.at(-1), { hits, hasMore: false, pending: true, timedOut: false })
+  const countBeforeTimeout = updates.length
   history.resolve({ status: 'timeout' })
   await flushSearch()
   t.mock.timers.tick(5000)
   assert.equal(calls[0][2].aborted, false)
-  assert.equal(updates.length, 2)
-  assert.deepEqual(updates[1], { hits, hasMore: false, pending: false, timedOut: true })
+  assert.equal(updates.length, countBeforeTimeout + 1)
+  assert.deepEqual(updates.at(-1), { hits, hasMore: false, pending: false, timedOut: true })
 })
 
 test('superseding a query or closing the popup cancels both lanes and stops late responses', async t => {
@@ -785,14 +803,14 @@ test('superseding a query or closing the popup cancels both lanes and stops late
   await flushSearch()
   t.mock.timers.tick(5000)
   assert.deepEqual(old.updates, [])
-  assert.equal(next.updates.length, 1)
-  assert.deepEqual(next.updates[0], {
+  assert.deepEqual(next.updates.at(-1), {
     hits: [{ sessionId: 'archived', snippet: 'new body' }], hasMore: false, pending: true, timedOut: false,
   })
+  const settledCount = next.updates.length
   next.stop()
   next.history.resolve(historyReady([{ sessionId: 'archived', snippet: 'late title' }]))
   await flushSearch()
-  assert.equal(next.updates.length, 1)
+  assert.equal(next.updates.length, settledCount)
 })
 
 test('a disabled native search and missing history leave local metadata matches without a notice', async t => {
@@ -800,9 +818,7 @@ test('a disabled native search and missing history leave local metadata matches 
   const query = 'fix project'
   const { body, history, updates } = controlledSearch(t, query)
   t.mock.timers.tick(250)
-  body.resolve({
-    ok: false, error: { message: 'session search is disabled: index openAt "never"' },
-  })
+  body.resolve({ available: false, complete: true, items: [], hasMore: false })
   history.resolve({ status: 'unavailable' })
   await flushSearch()
   assert.deepEqual(updates.at(-1), { hits: [], hasMore: false, pending: false, timedOut: false })
@@ -816,10 +832,10 @@ test('a Host error still leaves the first title snippet for each history match',
   const { body, history, updates } = controlledSearch(t)
   const hit = { sessionId: 'code', snippet: 'Former title' }
   t.mock.timers.tick(250)
-  body.resolve({ ok: false, error: { message: 'index disabled' } })
+  body.resolve({ available: false, complete: true, items: [], hasMore: false })
   history.resolve(historyReady([hit, { ...hit, snippet: 'Later duplicate' }], true))
   await flushSearch()
-  assert.deepEqual(updates.at(-1), { hits: [hit], hasMore: true, pending: false, timedOut: false })
+  assert.deepEqual(updates.at(-1), { hits: [{ ...hit, field: 'prompt', highlights: [] }], hasMore: true, pending: false, timedOut: false })
 })
 
 test('archive filter controls paths, metadata search and message matches', () => {

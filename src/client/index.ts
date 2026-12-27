@@ -103,7 +103,7 @@ export function apply(ctx: Context): void {
     groupingPreferences,
     viewPreferences: createViewPreferences(),
     workspaceLabel: ctx.locale.bind('workspace'),
-    searchBody: (query, signal) => ctx.sessions.search(query, signal),
+    searchBody: (request, signal) => ctx.sessions.searchStream(request, signal),
     searchHistory: createHistorySearch(ctx),
     runSessionAction: (target, id, icon) => {
       const menu = contextMenus.resolve(target)
