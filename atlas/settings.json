@@ -2,7 +2,7 @@
   "version": 1,
   "owner": "@miorin/dsh-workspace-switcher",
   "flags": {
-    "significantWorkflowChange": {
+    "workflowImpact": {
       "en": "Mod+K opens a session search popup without moving focus to the sidebar. Press Esc to close it. In a new session, choose All to see every workspace.",
       "zh": "Mod+K 会弹出会话搜索框，焦点不再移到侧栏。按 Esc 关闭。新建会话时，点「全部」可查看所有工作区。",
       "ja": "Mod+K でサイドバーにフォーカスを移さずに、セッション検索のポップアップを開きます。Esc で閉じます。新規セッションでは「すべて」から全ワークスペースを表示できます。",
