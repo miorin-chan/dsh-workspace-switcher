@@ -1,6 +1,18 @@
 {
   "version": 1,
   "owner": "@miorin/dsh-workspace-switcher",
+  "flags": {
+    "significantWorkflowChange": {
+      "en": "Mod+K opens a session search popup without moving focus to the sidebar. Press Esc to close it. In a new session, choose All to see every workspace.",
+      "zh": "Mod+K 会弹出会话搜索框，焦点不再移到侧栏。按 Esc 关闭。新建会话时，点「全部」可查看所有工作区。",
+      "ja": "Mod+K でサイドバーにフォーカスを移さずに、セッション検索のポップアップを開きます。Esc で閉じます。新規セッションでは「すべて」から全ワークスペースを表示できます。",
+      "de": "Mod+K öffnet die Sitzungssuche in einem eigenen Fenster. Der Fokus wechselt nicht mehr zur Seitenleiste. Mit Esc schließen Sie die Suche. In einer neuen Sitzung finden Sie unter „Alle“ sämtliche Arbeitsbereiche.",
+      "es": "Mod+K abre la búsqueda de sesiones en una ventana emergente sin mover el foco a la barra lateral. Pulse Esc para cerrarla. En una sesión nueva, seleccione «Todos» para ver todos los espacios de trabajo.",
+      "fr": "Mod+K ouvre la recherche de sessions dans une fenêtre flottante sans déplacer le focus vers le volet latéral. Appuyez sur Échap pour la fermer. Dans une nouvelle session, « Tous » affiche tous les espaces de travail.",
+      "pt": "Mod+K abre a busca de sessões em uma janela flutuante sem levar o foco para a barra lateral. Pressione Esc para fechar. Em uma nova sessão, escolha “Todas” para ver todos os espaços de trabalho.",
+      "ru": "Mod+K открывает поиск сеансов во всплывающем окне и больше не переводит фокус на боковую панель. Нажмите Esc, чтобы закрыть поиск. В новом сеансе выберите «Все», чтобы увидеть все рабочие области."
+    }
+  },
   "items": [
     {
       "id": "enabled",
