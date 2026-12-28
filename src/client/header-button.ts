@@ -18,7 +18,7 @@ import * as React from 'react'
 import type { ReactNode } from 'react'
 import { SearchGlyph } from './glyphs'
 import type { NS, TranslateSeat } from './labels'
-import { createPortal } from './portal'
+import { createPortal } from '@miorin/dsh-client-micro-ui/portal'
 import type { createSwitcherControls } from './shortcuts'
 import type { SnapshotHook } from './view'
 

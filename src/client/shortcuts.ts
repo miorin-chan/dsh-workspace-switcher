@@ -1,6 +1,13 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { ShortcutBinding } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { OVERLAY_MODAL, type OverlayHandle, type OverlayManager } from '@miorin/dsh-global-overlay'
+import {
+  crossPlatformDefaults,
+  isOverlayShortcutContext,
+  OVERLAY_SHORTCUT_MODALS,
+  OVERLAY_SHORTCUT_REGIONS,
+  registerShortcutWithFallback,
+} from '@miorin/dsh-global-overlay/shortcuts'
 import { NS } from './labels'
 import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { WorkspacePickerProps } from './view'
@@ -113,9 +120,8 @@ type ShortcutCommand = Parameters<ShortcutService['register']>[0]
 type ShortcutContext = Parameters<ShortcutCommand['resolve']>[0]
 type CommandEntry = { resolve: ShortcutCommand['resolve']; modals: ShortcutCommand['modals'] }
 
-function allowed({ modal, region }: ShortcutContext): boolean {
-  return region !== 'terminal'
-    && (modal === null || modal === 'sidebar' || modal === OVERLAY_MODAL)
+function allowed(context: ShortcutContext): boolean {
+  return isOverlayShortcutContext(context)
 }
 
 export function installSwitcherShortcuts(ctx: Context, controls: ReturnType<typeof createSwitcherControls>): () => void {
@@ -165,19 +171,19 @@ export function installSwitcherShortcuts(ctx: Context, controls: ReturnType<type
   }
 
   const shifted = { code: 'KeyK', modifiers: ['primary', 'shift'] } as const
-  try {
-    dispose.push(shortcuts.register({
-      id: 'workspace.switcher' as ShortcutCommand['id'],
-      label: () => t('workspaceTree'), aliases: ['workspace tree', 'switch workspace'],
-      defaults: {
-        'desktop:macos': shifted, 'desktop:windows': shifted, 'desktop:linux': shifted,
-        'web:macos': shifted, 'web:windows': shifted,
-      },
-      regions: ['page', 'editable'], modals: ['sidebar', OVERLAY_MODAL], resolve: resolve('workspaces'),
-    }))
-  } catch (error) {
-    console.warn('workspace-switcher: workspace shortcut could not be registered', error)
-  }
+  dispose.push(registerShortcutWithFallback(shortcuts, {
+    id: 'workspace.switcher' as ShortcutCommand['id'],
+    label: () => t('workspaceTree'), aliases: ['workspace tree', 'switch workspace'],
+    defaults: crossPlatformDefaults(shifted),
+    regions: [...OVERLAY_SHORTCUT_REGIONS], modals: [...OVERLAY_SHORTCUT_MODALS], resolve: resolve('workspaces'),
+  }, {
+    onConflict: error => {
+      console.warn('workspace-switcher: default workspace shortcut is unavailable', error)
+    },
+    onError: error => {
+      console.warn('workspace-switcher: workspace shortcut could not be registered', error)
+    },
+  }))
 
   // Web reserves some primary shortcuts at the browser layer, and DSH's Web
   // binding catalog excludes them. Use its local key input if the browser delivers the key.

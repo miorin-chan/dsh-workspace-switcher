@@ -16,7 +16,8 @@ import {
   SHORTLIST, buildRows, filterRows, type SessionSummary, type WorkspaceRow,
 } from './model'
 import { trapTab } from './dialog'
-import { createPortal } from './portal'
+import { matchesMedia } from '@miorin/dsh-client-micro-ui/media'
+import { createPortal } from '@miorin/dsh-client-micro-ui/portal'
 import { CSS } from './styles'
 import {
   AddWorkspaceButton, EmptyState, ErrorBanner, SearchField, SectionHeader, Skeleton, WorkspaceRowButton,
@@ -291,7 +292,7 @@ export function WorkspacePicker(props: WorkspacePickerProps): ReactNode {
         top: viewport?.offsetTop ?? 0,
         width: viewport?.width ?? document.documentElement.clientWidth,
         height: viewport?.height ?? window.innerHeight,
-      }, window.matchMedia('(max-width: 640px)').matches)
+      }, matchesMedia('(max-width: 640px)', window))
       setPlacement(previous => (
         previous !== null
         && previous.left === next.left
