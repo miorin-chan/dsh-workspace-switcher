@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.9 — 2026-12-29
+
+- Adopt shared shortcut, portal, and media primitives.
+- Drop per-repo corner-shape test covered by check-client.
+
 ## 0.1.8 — 2026-12-28
 
 - 会话正文搜索改用 DSH 的流式搜索接口。
