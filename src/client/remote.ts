@@ -53,7 +53,7 @@ export interface PickerInjected {
  * @param ctx - client root context.
  * @returns the occupancy observable.
  */
-export function directoryFlowOf(ctx: Context): HostObservable<boolean> {
+export function directoryFlowOf(ctx: Pick<Context, 'slots'>): HostObservable<boolean> {
   return {
     getSnapshot: () => ctx.slots.entries(DIRECTORY_FLOW_SLOT).length > 0,
     subscribe: listener => ctx.slots.subscribe(DIRECTORY_FLOW_SLOT, listener),
@@ -65,7 +65,7 @@ export function directoryFlowOf(ctx: Context): HostObservable<boolean> {
  * @param ctx - client root context.
  * @returns the locale disposer.
  */
-export function registerLocale(ctx: Context): () => void {
+export function registerLocale(ctx: Pick<Context, 'locale'>): () => void {
   return ctx.locale.register(NS, LABELS)
 }
 
@@ -75,7 +75,7 @@ export function registerLocale(ctx: Context): () => void {
  * @param ctx - client root context.
  * @returns the inject factory.
  */
-export function heroInjection(ctx: Context): () => PickerInjected {
+export function heroInjection(ctx: Pick<Context, 'slots' | 'remote' | 'uiWorkspace' | 'workspaces'>): () => PickerInjected {
   const directoryFlow = directoryFlowOf(ctx)
   return () => {
     let localHost = false

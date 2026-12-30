@@ -115,7 +115,8 @@ export function createSwitcherControls(manager: OverlayManager) {
   }
 }
 
-type ShortcutService = Context['shortcuts']
+type ShortcutServices = Pick<Context, 'shortcuts' | 'locale'>
+type ShortcutService = ShortcutServices['shortcuts']
 type ShortcutCommand = Parameters<ShortcutService['register']>[0]
 type ShortcutContext = Parameters<ShortcutCommand['resolve']>[0]
 type CommandEntry = { resolve: ShortcutCommand['resolve']; modals: ShortcutCommand['modals'] }
@@ -124,7 +125,7 @@ function allowed(context: ShortcutContext): boolean {
   return isOverlayShortcutContext(context)
 }
 
-export function installSwitcherShortcuts(ctx: Context, controls: ReturnType<typeof createSwitcherControls>): () => void {
+export function installSwitcherShortcuts(ctx: ShortcutServices, controls: ReturnType<typeof createSwitcherControls>): () => void {
   const shortcuts = ctx.shortcuts
   const dispose: (() => void)[] = []
   const t = ctx.locale.bind(NS)
@@ -215,7 +216,7 @@ function isControlRelease(event: KeyboardEvent): boolean {
  * keeps the list open until `Control` itself is released.
  */
 export function installRecentSessionShortcut(
-  ctx: Context,
+  ctx: ShortcutServices,
   controls: ReturnType<typeof createSwitcherControls>,
   recent: ReturnType<typeof createRecentSessions>,
 ): () => void {

@@ -76,13 +76,17 @@ const CONFIG_SLOT = 'plugins.bundle.config'
 const HEADER_UTILITIES_SLOT = 'conversation.session.header.utilities'
 
 /** Services this module needs before `apply` runs. */
-export const inject = ['slots', 'locale', 'uiWorkspace', 'workspaces', 'remote', 'sessions', 'shortcuts', 'contextMenus']
+export const inject = [
+  'slots', 'locale', 'uiWorkspace', 'workspaces', 'remote', 'sessions', 'shortcuts', 'contextMenus',
+] satisfies (keyof Context)[]
+
+type PluginContext = Pick<Context, (typeof inject)[number] | 'effect' | 'get'>
 
 /**
  * Register the shared picker UI and shortcuts for this Client lifetime.
  * @param ctx - client root context.
  */
-export function apply(ctx: Context): void {
+export function apply(ctx: PluginContext): void {
   ctx.effect(() => registerLocale(ctx), `${NS}: locale`)
 
   const controls = createSwitcherControls(getOverlayManager())
