@@ -1,5 +1,4 @@
-# Activates the bundle. The Host half is inert; the Client half ships through
-# package.json `dsh.client` and carries Workspace Switcher.
+# The Client binds its view preferences to this Host entry.
 - insert:
     - id: workspace-switcher
       name: '@miorin/dsh-workspace-switcher'
