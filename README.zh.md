@@ -7,8 +7,10 @@
 - **Mod+K**（macOS / Windows Web 版也可用 **Mod+Alt+K**）按标题、工作区、路径、
   会话 ID 及消息正文（随 DSH 部署设置）检索最近会话。
   启用会话标题历史插件后，两个浏览快捷键还能搜索旧标题，无需等待正文搜索完成。
-- **Mod+Shift+K** 在正常对话里打开工作区树（聚焦工作区按空格展开/折叠、按回车新建会话）；在新会话页，
-  工作区标签的 **全部 N 个** 和 **Mod+Shift+K** 打开扁平选择器，显示最近使用、会话数和总数，选中后决定新会话从哪里开始。
+- **Mod+Shift+K** 在正常对话里打开上次选择的工作区分组，默认显示工作区树。
+  聚焦工作区后按空格展开或折叠，按回车新建会话。
+  在新会话页，工作区标签的 **全部 N 个** 和 **Mod+Shift+K** 打开扁平选择器，
+  显示最近使用、会话数和总数，选中后决定新会话从哪里开始。
   会话、工作区与中控台弹窗共用同一个位置：按另一个弹窗的快捷键会切换到它，同一时刻只显示一个弹窗。
 - **Ctrl+Tab** / **Ctrl+Shift+Tab**（桌面端固定快捷键，
   可在 **设置 → 快捷键** 查看）按最近访问顺序在会话间快速切换：轻点即刻往返上一会话且不闪烁；
@@ -16,6 +18,8 @@
   松开 `Ctrl` 立即切换，按 `Esc` 取消，也支持鼠标点选或 `Enter` 确认。
   本窗口访问过的会话排在最前，后面顺接其余近期活跃的未归档常规会话。
 - 在平铺会话或工作区树中，通过 **视图选项** 切换分组、排序与归档筛选。
+  使用同一份 DSH 配置的客户端共享工作区分组、排序方式和归档筛选。
+  平铺会话只在当前弹窗中生效。手动调整的会话顺序和标题栏按钮开关保存在当前浏览器或桌面端。
   选择 **仅显示已归档** 或 **全部对话（显示已归档）** 即可看到归档会话。
   启用「查看归档会话」后，点击归档行或选中后按回车即可只读查看历史，会话保持归档。
   查看器不可用时，该行仅高亮。
@@ -29,13 +33,12 @@
 
 ## 从源码构建
 
-使用 Node.js 22.18 或更新版本和 pnpm。
-共享库源码应位于相对本目录的 `../../packages/dsh-global-overlay` 与 `../../packages/dsh-session-list`。
+使用 Node.js 22.18 或更新版本和 pnpm。将提供 `./profile` 入口的 `@miorin/dsh-client-preferences`
+源码放在相对本目录的 `../../packages/dsh-client-preferences`。
 在插件目录依次运行以下命令，先准备共享库，再构建切换器。
 
 ```sh
-pnpm --dir ../../packages/dsh-global-overlay install --frozen-lockfile
-pnpm --dir ../../packages/dsh-session-list install --frozen-lockfile
+pnpm --dir ../../packages/dsh-client-preferences install --frozen-lockfile
 pnpm install --frozen-lockfile
 ```
 

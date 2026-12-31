@@ -8,8 +8,8 @@ Search and switch sessions, browse the workspace tree, or choose a folder for a 
   workspace, path, ID, and message content (when enabled by the DSH deployment).
   With the Session Title History plugin, the two browsing shortcuts can also find former titles
   while message search is still running.
-- **Mod+Shift+K** opens the workspace tree in a conversation (`Space` expands/collapses a focused workspace,
-  `Enter` starts a new session there).
+- **Mod+Shift+K** opens your last workspace grouping in a conversation, with the workspace tree as the default.
+  Press `Space` to expand or collapse a focused workspace and `Enter` to start a new session there.
   On the New Session screen, the workspace chip's **All N** and **Mod+Shift+K** open a flat chooser
   with recent workspaces, session counts, and the total; pick one to choose where the new session starts.
   Session, workspace, and Activity hub dialogs share one slot: opening another dialog's shortcut switches to it,
@@ -20,6 +20,9 @@ Search and switch sessions, browse the workspace tree, or choose a folder for a 
   for multi-hop switching and commits as soon as `Ctrl` is released (`Esc` cancels; click or `Enter` also confirms).
   Visits in the current window come first, followed by remaining recently active unarchived regular sessions.
 - In the flat list or workspace tree, use **View options** to change grouping, order, or archive filter.
+  Clients using the same DSH profile share the workspace grouping, sort mode, and archive filter.
+  Switching to the flat session list is temporary.
+  Each browser or desktop app keeps its own manual row positions and header button setting.
   Choose **Archived only** or **All conversations (show archived)** to see archived sessions.
   With the optional archived session viewer enabled, click an archived session
   or press `Enter` on it to read its history without restoring it.
@@ -36,13 +39,12 @@ The shared session list and overlay helpers ship inside the switcher.
 
 ## Build from source
 
-Use Node.js 22.18 or newer and pnpm. Keep the shared libraries at `../../packages/dsh-global-overlay`
-and `../../packages/dsh-session-list` relative to this directory.
-Run all three commands from the plugin directory to prepare the libraries and build the switcher.
+Use Node.js 22.18 or newer and pnpm.
+Check out `@miorin/dsh-client-preferences` with the `./profile` export at `../../packages/dsh-client-preferences`.
+Run these commands from the plugin directory.
 
 ```sh
-pnpm --dir ../../packages/dsh-global-overlay install --frozen-lockfile
-pnpm --dir ../../packages/dsh-session-list install --frozen-lockfile
+pnpm --dir ../../packages/dsh-client-preferences install --frozen-lockfile
 pnpm install --frozen-lockfile
 ```
 

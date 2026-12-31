@@ -6,7 +6,7 @@
 ## 弹窗接入与数据来源
 
 切换器在构建时从 `@miorin/dsh-session-list` 引入 `catalog`、`attention`、`search` 和 `archive` 四个无界面子入口。
-代码随客户端一起打包，切换器独立管理弹窗、快捷键、分组、排序与视图偏好。
+代码随客户端一起打包，切换器独立管理弹窗和快捷键。
 源码构建步骤见[中文说明](../README.zh.md)。
 
 - 会话、工作区与最近会话切换（`dsh-workspace-switcher:recent`）弹窗通过 `@miorin/dsh-global-overlay` 注册为三个受
@@ -47,7 +47,20 @@
 - 查询和添加可用性由 `controls` 桥接：紧凑层在查询变化时写入，打开 chooser 前先捕获，避免关闭紧凑层时的重置清空值。
   `focusTrigger` 由 Hero 绑定的标签 `anchorRef` 提供；关闭时先保留仍连接的 origin，没有其他焦点时再回到标签，
   避免覆盖 Hero owner 设置的 composer。
-- chooser 不读写 `groupingPreferences`，也不显示视图选项；`NavigationDialog` 只负责浏览模式，不再包含 `choosing` 条件。
+- chooser 不读写浏览模式的偏好，也不显示视图选项。
+
+## 浏览视图的配置与本机状态
+
+Host 条目 `workspace-switcher` 以 `.volatile()` 声明 `grouping`、`orderBy` 和 `archiveFilter`，关闭自动设置面板。
+Client 将该条目的 `configForms` 表单交给
+[`@miorin/dsh-client-preferences/profile`](https://github.com/miorin-chan/dsh-client-preferences#readme)。
+`NavigationDialog` 订阅配置和本机顺序，单独保存当前弹窗是否平铺。
+切换至手动排序时，等 Host 确认后再补齐本机顺序。
+
+旧键 `dsh-workspace-welcome-switcher.grouping` 保存非平铺分组。
+旧键 `dsh-workspace-welcome-switcher.session-view` 中只有 `orderBy` 和 `archiveFilter` 参与迁移。
+清理旧字段和保存本机 `orders` 时都重新读取该对象，只改动目标字段，保留其他内容。
+标题栏按钮继续使用独立的本机开关。
 
 ## 行交互与原生复用边界
 

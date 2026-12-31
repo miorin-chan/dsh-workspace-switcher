@@ -21,8 +21,7 @@ Bundle-specific rules for `@miorin/dsh-workspace-switcher`, supplementing the en
 
 ## Build, check, and format
 
-- On checkout, first run `pnpm --dir ../../packages/dsh-global-overlay install --frozen-lockfile`
-  and `pnpm --dir ../../packages/dsh-session-list install --frozen-lockfile` to build the linked packages,
-  then `pnpm install --frozen-lockfile` here.
+- Follow the [source build instructions](README.md#build-from-source)
+  to prepare the linked preferences package and build this plugin.
   Run `npm test`, `npm run check`, and `npm pack --dry-run --json` to verify.
 - After a DSH upgrade, also verify the picker in the running UI.
