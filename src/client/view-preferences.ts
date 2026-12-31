@@ -1,60 +1,94 @@
-import { createJsonPreferencesStore, type PreferenceStorageLike } from '@miorin/dsh-client-preferences/storage'
+import { createProfilePreferences, type ProfileForm } from '@miorin/dsh-client-preferences/profile'
+import { createJsonPreferencesStore, jsonPreferenceCodec, type PreferenceStorageLike } from '@miorin/dsh-client-preferences/storage'
+import { ARCHIVE_FILTERS, GROUPINGS, ORDER_BY, type ViewOptions } from '../view-options'
 import type { SessionId } from './navigation-model'
 
-export type OrderBy = 'updated' | 'manual'
-export type ArchiveFilter = 'hide-archived' | 'show-archived' | 'only-archived'
+export type OrderBy = ViewOptions['orderBy']
+export type ArchiveFilter = ViewOptions['archiveFilter']
 export type SessionOrders = Readonly<Record<string, readonly string[]>>
 export const FLAT_ORDER = 'flat'
 export const UNGROUPED_ORDER = 'ungrouped'
 
-// Keep the persisted key stable across package renames.
-const key = 'dsh-workspace-welcome-switcher.session-view'
-interface ViewPreferences {
-  readonly orderBy: OrderBy
-  readonly archiveFilter: ArchiveFilter
-  readonly orders: SessionOrders
-}
+const groupingKey = 'dsh-workspace-welcome-switcher.grouping'
+const viewKey = 'dsh-workspace-welcome-switcher.session-view'
 
-const DEFAULT_VIEW_PREFERENCES: ViewPreferences = {
-  orderBy: 'updated',
-  archiveFilter: 'hide-archived',
-  orders: {},
+const record = jsonPreferenceCodec<Record<string, unknown>>(raw =>
+  raw !== null && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {})
+
+function isWorkspaceGrouping(value: unknown): value is ViewOptions['grouping'] {
+  return GROUPINGS.some(id => id === value)
 }
 
 export function isOrderBy(value: unknown): value is OrderBy {
-  return value === 'updated' || value === 'manual'
+  return ORDER_BY.some(id => id === value)
 }
 
 export function isArchiveFilter(value: unknown): value is ArchiveFilter {
-  return value === 'hide-archived' || value === 'show-archived' || value === 'only-archived'
+  return ARCHIVE_FILTERS.some(id => id === value)
 }
 
-function normalizeViewPreferences(raw: unknown): ViewPreferences {
-  if (raw === null || typeof raw !== 'object') return DEFAULT_VIEW_PREFERENCES
-  const { orderBy, archiveFilter, orders } = raw as Partial<Record<keyof ViewPreferences, unknown>>
-  const validOrders: SessionOrders = orders !== null && typeof orders === 'object' && !Array.isArray(orders)
-    ? Object.fromEntries(Object.entries(orders).filter((entry): entry is [string, string[]] =>
-      Array.isArray(entry[1]) && entry[1].every(id => typeof id === 'string')))
-    : {}
-  return {
-    orderBy: isOrderBy(orderBy) ? orderBy : DEFAULT_VIEW_PREFERENCES.orderBy,
-    archiveFilter: isArchiveFilter(archiveFilter) ? archiveFilter : DEFAULT_VIEW_PREFERENCES.archiveFilter,
-    orders: validOrders,
+function normalizeOrders(raw: unknown): { orders: SessionOrders } {
+  const orders = raw && typeof raw === 'object' && 'orders' in raw ? raw.orders : undefined
+  if (!orders || typeof orders !== 'object' || Array.isArray(orders)) return { orders: {} }
+  return { orders: Object.fromEntries(Object.entries(orders).filter((entry): entry is [string, string[]] =>
+    Array.isArray(entry[1]) && entry[1].every(id => typeof id === 'string'))) }
+}
+
+export function createViewPreferences(form: ProfileForm<ViewOptions>, storage: PreferenceStorageLike | undefined) {
+  const readView = () => record.parse(storage?.getItem(viewKey) ?? null)
+  function clearField(key: 'orderBy' | 'archiveFilter', value: string) {
+    const current = readView()
+    if (current[key] !== value) return
+    delete current[key]
+    if (Object.keys(current).length) storage?.setItem(viewKey, JSON.stringify(current))
+    else storage?.removeItem?.(viewKey)
   }
-}
 
-export function createViewPreferences(storage: () => PreferenceStorageLike = () => localStorage) {
-  const store = createJsonPreferencesStore<ViewPreferences>({
-    key,
-    normalize: normalizeViewPreferences,
-    storage,
+  const profile = createProfilePreferences<ViewOptions>(form, {
+    grouping: {
+      defaultValue: GROUPINGS[0], validate: isWorkspaceGrouping,
+      readLegacy: () => {
+        const value = storage?.getItem(groupingKey)
+        return isWorkspaceGrouping(value) ? value : undefined
+      },
+      clearLegacy: value => {
+        if (storage?.getItem(groupingKey) === value) storage.removeItem?.(groupingKey)
+      },
+    },
+    orderBy: {
+      defaultValue: ORDER_BY[0], validate: isOrderBy,
+      readLegacy: () => {
+        const { orderBy } = readView()
+        return isOrderBy(orderBy) ? orderBy : undefined
+      },
+      clearLegacy: value => clearField('orderBy', value),
+    },
+    archiveFilter: {
+      defaultValue: ARCHIVE_FILTERS[0], validate: isArchiveFilter,
+      readLegacy: () => {
+        const { archiveFilter } = readView()
+        return isArchiveFilter(archiveFilter) ? archiveFilter : undefined
+      },
+      clearLegacy: value => clearField('archiveFilter', value),
+    },
+  })
+
+  // Merge into the latest record so a reorder never restores migrated fields or drops a pending migration.
+  const local = createJsonPreferencesStore({
+    key: viewKey,
+    normalize: normalizeOrders,
+    storage: storage ? {
+      getItem: key => storage.getItem(key),
+      setItem: (key, raw) => storage.setItem(key, JSON.stringify({ ...readView(), ...JSON.parse(raw) })),
+    } : null,
     onWriteFailure: 'temporary',
     listenStorage: false,
   })
   return {
-    get: store.getSnapshot,
-    set(next: ViewPreferences) {
-      store.set(next)
+    profile, local,
+    dispose() {
+      profile.dispose()
+      local.dispose()
     },
   }
 }

@@ -95,9 +95,10 @@ export type LabelKey =
   | 'settings.headerButtonHint'
   | 'headerButton.tooltip'
   | 'localOnly'
+  | 'saveFailed'
 
-/** One locale's own dictionary; `localOnly` comes from the shared settings package. */
-export type LabelDict = Record<Exclude<LabelKey, 'localOnly'>, string>
+/** The shared settings package supplies the storage and save feedback. */
+export type LabelDict = Record<Exclude<LabelKey, 'localOnly' | 'saveFailed'>, string>
 
 /** Locale seat this bundle's dictionary resolves through. */
 export type TranslateSeat = (key: LabelKey, params?: Record<string, unknown>) => string

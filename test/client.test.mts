@@ -5,7 +5,9 @@ import { getOverlayManager } from '@miorin/dsh-global-overlay'
 import {
   assertEightLocaleParity,
   createMemoryStorage,
+  createTestConfigForm,
   createTestContext,
+  installDomEnvironment,
   loadClientBundle,
   type TestContext,
 } from '@miorin/dsh-plugin-test-kit'
@@ -103,7 +105,7 @@ const {
   HEADER_ORDER, HEADER_BUTTON_STORAGE_KEY, createHeaderButtonPreference,
   buildNavigation, chooseSession, filterTree, flattenTree, initialExpansion, remoteSearchQuery, searchSessions,
   startSearch, stepNavigationIndex,
-  createGroupingPreferences, createRecentSessions, createViewPreferences, moveSession, sessionStatuses, REVEAL_DELAY_MS,
+  createRecentSessions, createViewPreferences, moveSession, sessionStatuses, REVEAL_DELAY_MS,
 } = plugin.__test
 
 test('arrow navigation steps from the current row and clamps repeated moves at both ends', () => {
@@ -210,7 +212,9 @@ test('prefers the space below on desktop and clamps the popover at the right edg
 })
 
 test('declares the services it injects', () => {
-  assert.deepEqual(plugin.inject, ['slots', 'locale', 'uiWorkspace', 'workspaces', 'remote', 'sessions', 'shortcuts', 'contextMenus'])
+  assert.deepEqual(plugin.inject, [
+    'slots', 'locale', 'uiWorkspace', 'workspaces', 'remote', 'sessions', 'shortcuts', 'contextMenus', 'configForms',
+  ])
 })
 
 test('registers the eight locale dictionaries and releases them on unload', () => {
@@ -539,20 +543,62 @@ test('workspace list keeps all real workspace rows at the root', () => {
   assert.ok(roots.every(root => root.children.length === 0))
 })
 
-test('discarded grouping IDs fall back and the last workspace grouping survives reload', () => {
-  const storage = createMemoryStorage({ 'dsh-workspace-welcome-switcher.grouping': 'workspace-file-tree' })
-  const prefs = createGroupingPreferences(() => storage)
-  assert.equal(prefs.initial('workspaces'), 'workspace-tree')
-  prefs.remember('workspace')
-  prefs.remember('flat')
-  const restored = createGroupingPreferences(() => storage)
-  assert.equal(restored.initial('sessions'), 'flat')
-  assert.equal(restored.initial('workspaces'), 'workspace')
-  const restricted = createMemoryStorage()
-  restricted.setBlocked(true)
-  const volatile = createGroupingPreferences(() => restricted)
-  volatile.remember('workspace')
-  assert.equal(volatile.initial('workspaces'), 'workspace')
+const defaults = { grouping: 'workspace-tree', orderBy: 'updated', archiveFilter: 'hide-archived' }
+const groupingKey = 'dsh-workspace-welcome-switcher.grouping'
+const viewKey = 'dsh-workspace-welcome-switcher.session-view'
+
+test('migrates the two legacy keys together without uploading local order or header state', async () => {
+  const orders = { flat: ['session'] }
+  const legacy = { grouping: 'workspace', orderBy: 'manual', archiveFilter: 'only-archived' }
+  const storage = createMemoryStorage({
+    [groupingKey]: legacy.grouping,
+    [viewKey]: JSON.stringify({ orderBy: legacy.orderBy, archiveFilter: legacy.archiveFilter, orders, other: 3 }),
+    [HEADER_BUTTON_STORAGE_KEY]: 'true',
+  })
+  const form = createTestConfigForm(defaults, { revision: 7 })
+  const prefs = createViewPreferences(form, storage)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(form.writes, [{
+    kind: 'mutate', expectedRevision: 7,
+    ops: Object.entries(legacy).map(([key, value]) => ({ op: 'set', path: [key], value })),
+  }])
+  assert.deepEqual(prefs.profile.getSnapshot(), legacy)
+  assert.deepEqual(prefs.local.getSnapshot(), { orders })
+  assert.equal(storage.getItem(groupingKey), null)
+  assert.deepEqual(JSON.parse(storage.getItem(viewKey)), { orders, other: 3 })
+  assert.equal(storage.getItem(HEADER_BUTTON_STORAGE_KEY), 'true')
+  prefs.local.set({ orders: { flat: [] } })
+  assert.deepEqual(JSON.parse(storage.getItem(viewKey)), { orders: { flat: [] }, other: 3 })
+  assert.equal(form.writes.length, 1)
+  prefs.dispose()
+})
+
+test('respects Host choices and preserves a concurrent edit in the shared JSON key', async () => {
+  const storage = createMemoryStorage({
+    [groupingKey]: 'workspace',
+    [viewKey]: JSON.stringify({ orderBy: 'updated', archiveFilter: 'only-archived' }),
+  })
+  const form = createTestConfigForm({ ...defaults, orderBy: 'manual' }, { user: { grouping: 'workspace-tree' } })
+  const prefs = createViewPreferences(form, storage)
+  storage.setItem(viewKey, JSON.stringify({ archiveFilter: 'show-archived', orders: { flat: ['new'] } }))
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(form.getSnapshot().user, { grouping: 'workspace-tree', archiveFilter: 'only-archived' })
+  assert.deepEqual(prefs.profile.getSnapshot(), { grouping: 'workspace-tree', orderBy: 'manual', archiveFilter: 'only-archived' })
+  assert.deepEqual(JSON.parse(storage.getItem(viewKey)), { archiveFilter: 'show-archived', orders: { flat: ['new'] } })
+  prefs.dispose()
+})
+
+test('discarded grouping IDs and malformed view data never seed profile defaults', () => {
+  for (const raw of [null, '{', JSON.stringify({ orderBy: 'invalid', archiveFilter: 'invalid', orders: { flat: [5] } })]) {
+    const form = createTestConfigForm(defaults)
+    const storage = createMemoryStorage({ [groupingKey]: 'workspace-file-tree' })
+    if (raw !== null) storage.setItem(viewKey, raw)
+    const prefs = createViewPreferences(form, storage)
+    assert.deepEqual(prefs.profile.getSnapshot(), defaults)
+    assert.deepEqual(prefs.local.getSnapshot().orders, {})
+    assert.deepEqual(form.writes, [])
+    prefs.dispose()
+  }
 })
 
 test('merges metadata and content hits without duplicate or non-openable rows', () => {
@@ -951,18 +997,79 @@ test('manual ordering retains hidden archive positions and reconciles missing ID
   assert.deepEqual(shown.sessions.map(row => row.id), moved)
 })
 
-test('view preferences survive reload and reject malformed values', () => {
-  let saved = ''
-  const storage = () => ({ getItem: () => saved, setItem: (_key, value) => { saved = value } })
-  const first = createViewPreferences(storage)
-  assert.deepEqual(first.get(), { orderBy: 'updated', archiveFilter: 'hide-archived', orders: {} })
-  const next = { orderBy: 'manual', archiveFilter: 'only-archived', orders: { flat: ['session'] } }
-  first.set(next)
-  assert.deepEqual(createViewPreferences(storage).get(), next)
-  saved = '{"orderBy":"invalid","archiveFilter":"invalid","orders":{"flat":[5]}}'
-  assert.deepEqual(createViewPreferences(storage).get(), { orderBy: 'updated', archiveFilter: 'hide-archived', orders: {} })
+test('the live dialog follows profile updates, retains a temporary flat view and reports rejected writes', async () => {
+  const dom = installDomEnvironment({ fromUrl: import.meta.url })
+  // JSDOM 26 cannot parse nested CSS. Keep the stylesheet inert for this interaction test.
+  const create = dom.document.createElement.bind(dom.document)
+  dom.document.createElement = (tag, options) => {
+    const element = create(tag, options)
+    if (tag === 'style') element.type = 'text/plain'
+    return element
+  }
+  const ui = loadClientBundle(bundleUrl)
+  const roots = ui.createRootManager()
+  const { ctx } = fakeContext()
+  const form = createTestConfigForm(defaults, { status: 'loading' })
+  ctx.configForms.register('workspace-switcher', form)
+  try {
+    ui.plugin.apply(ctx)
+    const overlay = ctx.slots.require('shell.overlay')
+    const actions = overlay.options.inject()
+    const workspaces = { items: [], archivedSessionIds: [], pinnedSessionIds: [], phase: 'ready' }
+    const sessions = { ids: [], byId: {}, phase: 'ready' }
+    const { act, createElement } = ui.react
+    await roots.mountAsync(createElement(overlay.component, {
+      ...actions, t: String,
+      useWorkspaces: select => select(workspaces),
+      useSessions: select => select(sessions),
+      useSessionStatus: select => select(new Map()),
+      usePanelInfo: select => select({ activePanelId: null }),
+      useRowMenuTarget: select => select(null),
+      useRemoteAccess: () => false,
+      useContextMenu: () => ({ getTriggerProps: () => ({}) }),
+    }))
+    const title = () => document.querySelector('h2')?.textContent
+    const toggleMenu = () => act(async () => document.querySelector('[aria-label="group.options"]').click())
+    const item = label => [...document.querySelectorAll('[role=menuitem]')].find(button => button.textContent === label)
+    await act(async () => actions.controls.toggle('workspaces'))
+    assert.equal(title(), 'workspaceTree')
+    await toggleMenu()
+    assert.ok(item('order.manual').disabled)
+    await act(async () => form.publish({ status: 'ready', writable: false, value: { ...defaults, grouping: 'workspace' } }))
+    assert.equal(title(), 'list.label')
+    assert.ok(item('filter.onlyArchived').disabled)
+    await act(async () => form.setStatus('loading'))
+    await act(async () => item('group.flat').click())
+    await act(async () => form.publish({ status: 'ready', writable: true, value: defaults }))
+    assert.equal(title(), 'sessionSearch')
+    assert.deepEqual(form.writes, [])
+    await toggleMenu()
+    form.setRejectWrites(true)
+    await act(async () => item('list.label').click())
+    assert.equal(title(), 'sessionSearch')
+    assert.match(document.querySelector('[role=alert]').textContent, /saveFailed/)
+    await toggleMenu()
+    await act(async () => item('order.manual').click())
+    assert.equal(dom.localStorage.getItem(viewKey), null)
+    form.setRejectWrites(false)
+    await toggleMenu()
+    await act(async () => item('list.label').click())
+    assert.equal(title(), 'list.label')
+    assert.ok(!document.querySelector('[role=alert]'))
+    await toggleMenu()
+    await act(async () => item('order.manual').click())
+    await toggleMenu()
+    await act(async () => item('filter.onlyArchived').click())
+    assert.deepEqual(form.getSnapshot().user, { grouping: 'workspace', orderBy: 'manual', archiveFilter: 'only-archived' })
+    assert.deepEqual(JSON.parse(dom.localStorage.getItem(viewKey)), { orders: { flat: [], ungrouped: [] } })
+  } finally {
+    await roots.unmountAllAsync()
+    ctx.disposeSync()
+    dom.restore()
+  }
+  assert.equal(form.listenerCount, 0)
+  ctx.assertClean()
 })
-
 
 test('workspace ancestors preserve path boundaries and the first normalized alias', () => {
   const paths = ['/', '//server', '//server/share/', '//server/share/nested', '//server/other/peer',

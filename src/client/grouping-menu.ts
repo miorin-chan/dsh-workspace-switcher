@@ -26,6 +26,7 @@ interface GroupingMenuProps {
   /** Grouping, followed by session order and archive filter when available. */
   readonly sections: readonly ViewOptionsSection[]
   readonly disabled: boolean
+  readonly writable: boolean
 }
 
 function optionIcon(sectionIndex: number, id: string): ReactNode {
@@ -44,7 +45,7 @@ function optionIcon(sectionIndex: number, id: string): ReactNode {
   return null
 }
 
-export function GroupingMenu({ label, sections, disabled }: GroupingMenuProps): ReactNode {
+export function GroupingMenu({ label, sections, disabled, writable }: GroupingMenuProps): ReactNode {
   const [open, setOpen] = React.useState(false)
   const trigger = React.useRef<HTMLButtonElement>(null)
   const close = () => setOpen(false)
@@ -54,8 +55,12 @@ export function GroupingMenu({ label, sections, disabled }: GroupingMenuProps): 
     { type: 'label', id: `label:${index}`, text: section.heading },
     ...section.choices.map(choice => {
       const id = `${index}:${choice.id}`
-      actions.set(id, () => section.onSelect(choice.id))
-      return { id, label: h('span', { className: 'wsp-view-options-label' }, choice.label), icon: optionIcon(index, choice.id) }
+      const locked = !writable && choice.id !== FLAT
+      if (!locked) actions.set(id, () => section.onSelect(choice.id))
+      return {
+        id, disabled: locked, label: h('span', { className: 'wsp-view-options-label' }, choice.label),
+        icon: optionIcon(index, choice.id),
+      }
     }),
   ])
 

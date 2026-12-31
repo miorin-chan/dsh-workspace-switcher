@@ -17,7 +17,8 @@ import { SwitcherDialog, trapTab } from './dialog'
 import { DisclosureGlyph, FolderGlyph, OpenFolderGlyph } from './glyphs'
 import { GroupingMenu } from './grouping-menu'
 import { SwitcherBlankHeaderPill } from './header-button'
-import { FLAT, WORKSPACES, WORKSPACE_TREE, isGrouping, type GroupBy, type createGroupingPreferences } from './grouping'
+import { FLAT, WORKSPACES, WORKSPACE_TREE, isGrouping, type GroupBy } from './grouping'
+import type { ViewOptions } from '../view-options'
 import type { TranslateSeat } from './labels'
 import { relativeTime, shortenPath } from './model'
 import { workspaceMenuTarget } from './row-interaction'
@@ -44,7 +45,6 @@ type Controls = ReturnType<typeof createSwitcherControls>
 
 export interface NavigationActions {
   readonly controls: Controls
-  readonly groupingPreferences: ReturnType<typeof createGroupingPreferences>
   readonly viewPreferences: ReturnType<typeof createViewPreferences>
   readonly workspaceLabel: PropsLocale<'workspace'>['t']
   readonly searchBody: BodySearch
@@ -149,7 +149,7 @@ export function chooseSession(
   controls.close()
 }
 
-function NavigationDialog({ mode, controls, groupingPreferences, viewPreferences, t, useWorkspaces, useSessions,
+function NavigationDialog({ mode, controls, viewPreferences, t, useWorkspaces, useSessions,
   useContextMenu, renderFactorySlot, useRemoteAccess, useSessionAccess, useSessionStatus, useRowMenuTarget, useWorkspaceAccess,
   workspaceLabel, searchBody, searchHistory, openSession, openArchivedSession, startSession, addWorkspace, runSessionAction,
 }: OverlayProps & { mode: SwitcherMode }): ReactNode {
@@ -159,14 +159,15 @@ function NavigationDialog({ mode, controls, groupingPreferences, viewPreferences
   const { getTriggerProps } = useContextMenu()
   const openMenuTarget = useRowMenuTarget(value => value)
   const canAdd = useRemoteAccess('workspace/create')
-  const [groupId, setGroupId] = useState(() => groupingPreferences.initial(mode))
-  const groupBy = groupId
-  const tree = groupBy !== FLAT
-  const [view, setView] = useState(viewPreferences.get)
-  const changeView = useCallback((next: typeof view) => {
-    setView(next)
-    viewPreferences.set(next)
-  }, [viewPreferences])
+  const { profile, local } = viewPreferences
+  const shared = React.useSyncExternalStore(profile.subscribe, profile.getSnapshot)
+  const saved = React.useSyncExternalStore(local.subscribe, local.getSnapshot)
+  const view = useMemo(() => ({ ...shared, ...saved }), [shared, saved])
+  // A temporary flat view belongs to this dialog, even when the profile arrives late.
+  const [flat, setFlat] = useState(mode === 'sessions')
+  const groupBy = flat ? FLAT : shared.grouping
+  const tree = !flat
+  const [saving, setSaving] = useState(false)
   const { roots, sessions: sessionRows, currentId, orders } = useMemo(
     () => buildNavigation(workspaces, sessions, t('defaultName'), t('untitledSession'), groupBy, view),
     [workspaces, sessions, t, groupBy, view],
@@ -186,6 +187,23 @@ function NavigationDialog({ mode, controls, groupingPreferences, viewPreferences
   const lifetime = useRef<AbortController | null>(null)
   const mounted = useRef(false)
   const [error, setError] = useState<{ label: string; message: string }>()
+  const saveView = async (change: Partial<ViewOptions>) => {
+    if (saving || !profile.isWritable()) return
+    setSaving(true)
+    setError(undefined)
+    const accepted = await profile.update(change)
+    if (accepted && change.orderBy === 'manual' && profile.getSnapshot().orderBy === 'manual') {
+      local.set({ orders: { ...orders, ...local.getSnapshot().orders } })
+    }
+    if (!mounted.current) return
+    setSaving(false)
+    if (!accepted) {
+      setError({ label: t('group.options'), message: t('saveFailed') })
+      return
+    }
+    if (change.grouping !== undefined) setFlat(false)
+    if (change.grouping !== undefined || change.archiveFilter !== undefined) setActiveKey(undefined)
+  }
   const [now, setNow] = useState(Date.now)
   const inputRef = useRef<HTMLInputElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
@@ -283,7 +301,7 @@ function NavigationDialog({ mode, controls, groupingPreferences, viewPreferences
       const id = await addWorkspace(signal)
       if (!mounted.current || id === undefined) return
       changeQuery('')
-      if (!tree) setGroupId(groupingPreferences.initial('workspaces'))
+      setFlat(false)
       setAddedWorkspaceId(id)
       setActiveKey(`workspace:${id}`)
       inputRef.current?.focus({ preventScroll: true })
@@ -377,8 +395,8 @@ function NavigationDialog({ mode, controls, groupingPreferences, viewPreferences
     const next = moveSession(order, from.session.id, to.session.id, half)
     if (order === next) return
     setActiveKey(from.key)
-    changeView({ ...view, orders: { ...view.orders, [key]: next } })
-  }, [orders, view, changeView])
+    local.set({ orders: { ...saved.orders, [key]: next } })
+  }, [orders, saved, local])
   const catalogError = workspaces.state === 'error'
   const empty = pending ? h(Skeleton, { rows: 5 })
     : h('div', { className: 'wsp-empty', role: 'status' }, t(remote.timedOut ? 'searchTimedOut'
@@ -508,21 +526,24 @@ function NavigationDialog({ mode, controls, groupingPreferences, viewPreferences
     ),
     toolbar: h('div', { className: 'wsp-navigation-toolbar' },
       h(GroupingMenu, {
-        label: t('group.options'), disabled: busy,
+        label: t('group.options'), disabled: busy || saving, writable: profile.isWritable(),
         sections: [{
           heading: t('group.heading'), choices, selected: groupBy,
           onSelect: (id: string) => {
             if (!isGrouping(id)) return
-            setGroupId(id)
-            setActiveKey(undefined)
-            groupingPreferences.remember(id)
+            if (id === FLAT) {
+              setFlat(true)
+              setActiveKey(undefined)
+            } else if (id !== groupBy) {
+              void saveView({ grouping: id })
+            }
           },
         }, {
           heading: t('order.heading'), selected: view.orderBy,
           choices: [{ id: 'manual', label: t('order.manual') }, { id: 'updated', label: t('order.updated') }],
           onSelect: (id: string) => {
             if (!isOrderBy(id) || id === view.orderBy) return
-            changeView({ ...view, orderBy: id, orders: id === 'manual' ? { ...orders, ...view.orders } : view.orders })
+            void saveView({ orderBy: id })
           },
         }, {
           heading: t('filter.heading'), selected: view.archiveFilter,
@@ -532,9 +553,8 @@ function NavigationDialog({ mode, controls, groupingPreferences, viewPreferences
             { id: 'only-archived', label: t('filter.onlyArchived') },
           ],
           onSelect: (id: string) => {
-            if (!isArchiveFilter(id)) return
-            setActiveKey(undefined)
-            changeView({ ...view, archiveFilter: id })
+            if (!isArchiveFilter(id) || id === view.archiveFilter) return
+            void saveView({ archiveFilter: id })
           },
         }],
       }),

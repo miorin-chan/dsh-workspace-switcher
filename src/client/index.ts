@@ -6,12 +6,11 @@
  * stays the browsing mode. The tree delegates New Session picks to the
  * currently mounted Hero.
  *
- * `client.js` is generated from `src/client/` by `scripts/build.mjs` and is
- * committed; edit the sources, never the artifact. The module loader envelope
- * around the bundle is the build's job, so this module only exports `inject`
- * and `apply`.
+ * Edit the sources. The build generates `client.js` and its module loader envelope.
+ * Browsing preferences come from the Host entry through `configForms`. Manual
+ * row positions and the optional header button stay on this device.
  *
- * Data comes only from the slot's standard shares: `useWorkspaces` for the
+ * Workspace data comes from the slot's standard shares: `useWorkspaces` for the
  * registry rows and `useSessions` for each member Session's activity time, so
  * "recently used" means the latest activity of the Workspaces' Sessions, not
  * the Workspace row's own last-mutation stamp. Recency is computed at render
@@ -43,6 +42,7 @@ import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
+import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { ContextMenus, MenuActionView } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { resolveLocalStorage, watchStorageKeys } from '@miorin/dsh-client-preferences/storage'
@@ -51,7 +51,7 @@ import { createHistorySearch } from '@miorin/dsh-session-list/search'
 import { getOverlayManager } from '@miorin/dsh-global-overlay'
 import * as React from 'react'
 
-import { createGroupingPreferences } from './grouping'
+import { ENTRY_ID, type ViewOptions } from '../view-options'
 import {
   createHeaderButtonPreference,
   HEADER_BUTTON_STORAGE_KEY,
@@ -78,6 +78,7 @@ const HEADER_UTILITIES_SLOT = 'conversation.session.header.utilities'
 /** Services this module needs before `apply` runs. */
 export const inject = [
   'slots', 'locale', 'uiWorkspace', 'workspaces', 'remote', 'sessions', 'shortcuts', 'contextMenus',
+  'configForms',
 ] satisfies (keyof Context)[]
 
 type PluginContext = Pick<Context, (typeof inject)[number] | 'effect' | 'get'>
@@ -91,12 +92,14 @@ export function apply(ctx: PluginContext): void {
 
   const controls = createSwitcherControls(getOverlayManager())
   ctx.effect(() => () => controls.dispose(), `${NS}: dialogs`)
-  const headerButton = createHeaderButtonPreference(resolveLocalStorage())
+  const storage = resolveLocalStorage()
+  const headerButton = createHeaderButtonPreference(storage)
   ctx.effect(
     () => watchStorageKeys([HEADER_BUTTON_STORAGE_KEY], () => headerButton.sync()),
     `${NS}: header button storage sync`,
   )
-  const groupingPreferences = createGroupingPreferences()
+  const viewPreferences = createViewPreferences(ctx.configForms.get<ViewOptions>(ENTRY_ID), storage)
+  ctx.effect(() => () => viewPreferences.dispose(), `${NS}: view preferences`)
   const injected = heroInjection(ctx)
   const contextMenus: ContextMenus = ctx.contextMenus
   const actions: NavigationActions = {
@@ -104,8 +107,7 @@ export function apply(ctx: PluginContext): void {
     openSession: id => ctx.uiWorkspace.openSession(id),
     openArchivedSession: id => requestArchive(ctx, id) === true,
     startSession: id => ctx.uiWorkspace.startSession(id),
-    groupingPreferences,
-    viewPreferences: createViewPreferences(),
+    viewPreferences,
     workspaceLabel: ctx.locale.bind('workspace'),
     searchBody: (request, signal) => ctx.sessions.searchStream(request, signal),
     searchHistory: createHistorySearch(ctx),
@@ -180,7 +182,6 @@ export const __test = {
   HEADER_ORDER,
   HEADER_BUTTON_STORAGE_KEY,
   placeWorkspacePopover,
-  createGroupingPreferences,
   createHeaderButtonPreference,
   createRecentSessions,
   createViewPreferences,
