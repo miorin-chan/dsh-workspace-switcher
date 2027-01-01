@@ -145,6 +145,8 @@ const EMPTY_WORKSPACES: WorkspaceSnapshot = {
   items: [],
   archivedSessionIds: [],
   pinnedSessionIds: [],
+  deletingSessionIds: [],
+  capabilities: { sessionDelete: false },
   state: 'idle',
   phase: 'ready',
   error: null,

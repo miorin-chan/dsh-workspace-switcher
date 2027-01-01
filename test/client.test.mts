@@ -645,7 +645,7 @@ test('the dialog maps saved filters and follows the optional title service acros
     }
     const bodyOnly = { hits: [bodyHit], hasMore: false, pending: false, timedOut: false }
     assert.deepEqual(await search('hide-archived'), bodyOnly)
-    const provider = await root.plugin(seat => {
+    const provider = root.plugin(seat => {
       const capability = { async searchHistory(text, abort, archive) {
         assert.equal(this, capability)
         assert.equal(text, query)
@@ -655,6 +655,7 @@ test('the dialog maps saved filters and follows the optional title service acros
       } }
       seat.provide('sessionTitleHistorySearch', capability)
     })
+    await provider
     for (const archiveFilter of ['show-archived', 'hide-archived', 'only-archived']) {
       const { hits, ...feedback } = await search(archiveFilter)
       assert.deepEqual(
@@ -923,13 +924,18 @@ test('flat and tree choices follow the live archive viewer without restarting th
     return { mode: controls.getSnapshot(), highlights }
   }
   const requests = []
-  const enable = () => root.plugin(seat => {
-    const viewer = { open(...args) {
-      requests.push(args)
-      return this === viewer
-    } }
-    seat.provide('miorinArchivedSessionViewer', viewer)
-  })
+  const enable = async () => {
+    const fiber = root.plugin(seat => {
+      const viewer = { open(...args) {
+        requests.push(args)
+        return this === viewer
+      } }
+      seat.provide('miorinArchivedSessionViewer', viewer)
+    })
+    await fiber
+    // Wrap the handle because returning a thenable Fiber from an async function unwraps it to undefined.
+    return { dispose: () => fiber.dispose() }
+  }
 
   controls.toggle('sessions')
   assert.deepEqual(choose(flat), { mode: 'sessions', highlights: [flat.key] })
