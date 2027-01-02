@@ -16,8 +16,8 @@ import {
   SHORTLIST, buildRows, filterRows, type SessionSummary, type WorkspaceRow,
 } from './model'
 import { trapTab } from './dialog'
-import { matchesMedia } from '@miorin/dsh-client-micro-ui/media'
-import { createPortal } from '@miorin/dsh-client-micro-ui/portal'
+import { matchesMedia } from '@miorin/workbench-ui/media'
+import { createPortal } from '@miorin/workbench-ui/portal'
 import { CSS } from './styles'
 import {
   AddWorkspaceButton, EmptyState, ErrorBanner, SearchField, SectionHeader, Skeleton, WorkspaceRowButton,

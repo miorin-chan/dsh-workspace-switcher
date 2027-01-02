@@ -3,7 +3,7 @@ import type { ReactNode, Ref } from 'react'
 import { OVERLAY_MODAL } from '@miorin/dsh-global-overlay'
 import type { TranslateSeat } from './labels'
 import { CloseGlyph } from './glyphs'
-import { createPortal } from '@miorin/dsh-client-micro-ui/portal'
+import { createPortal } from '@miorin/workbench-ui/portal'
 import { CSS } from './styles'
 
 const h = React.createElement

@@ -32,7 +32,7 @@
  * Runtime internals this bundle depends on, verified against 0.2.2-rc.5: the
  * hero slot key and its published child directory-flow hole, the `locale`
  * namespace registration form, the Desktop `session.search` command resolver
- * (`shortcuts.ts`), and the `react-dom` module-table shape (`@miorin/dsh-client-micro-ui/portal`). If the
+ * (`shortcuts.ts`), and the `react-dom` module-table shape (`@miorin/workbench-ui/portal`). If the
  * command is absent or inaccessible, the shipped action remains untouched.
  * The `/client` entries of the owning packages are imported as types only.
  */
