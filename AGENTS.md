@@ -7,7 +7,7 @@ Bundle-specific rules for `@miorin/dsh-workspace-switcher`, supplementing the en
 
 - Read [docs/DESIGN.md](docs/DESIGN.md) before changing product behavior, and index implementation notes
   and verification records in [docs/README.md](docs/README.md).
-- Screenshots are defined in `scripts/shots.mts`; refresh them with `npx @miorin/dsh-plugin-shots --write`.
+- Screenshots are defined in `scripts/shots.mts`; refresh them with `pnpm exec dsh-plugin-shots --write`.
 
 ## Structure and boundaries
 
@@ -23,5 +23,5 @@ Bundle-specific rules for `@miorin/dsh-workspace-switcher`, supplementing the en
 
 - Follow the [source build instructions](README.md#build-from-source)
   to prepare the linked preferences package and build this plugin.
-  Run `npm test`, `npm run check`, and `npm pack --dry-run --json` to verify.
+  Run `pnpm test`, `pnpm run check`, and `pnpm pack --dry-run --json` to verify.
 - After a DSH upgrade, also verify the picker in the running UI.
